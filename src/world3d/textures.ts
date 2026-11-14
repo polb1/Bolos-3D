@@ -337,3 +337,19 @@ export function israelFlag() {
   }
   return tex(c);
 }
+
+/** Smooth grey concrete with fine speckle and a few form-work lines. */
+export function concrete(repeat: [number, number]) {
+  const [c, g] = canvas(256, 256);
+  const rnd = seeded(23);
+  g.fillStyle = '#b9b5ae';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2500; i++) {
+    g.fillStyle = rnd() < 0.5 ? `rgba(255,255,255,${rnd() * 0.1})` : `rgba(40,40,40,${rnd() * 0.1})`;
+    g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  g.strokeStyle = 'rgba(60,60,60,0.25)';
+  g.lineWidth = 2;
+  g.strokeRect(0, 0, 256, 256);
+  return tex(c, repeat);
+}

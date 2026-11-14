@@ -4,6 +4,7 @@ import { useRef, type PointerEvent as RPointerEvent } from 'react';
 import { audio } from '../../audio/AudioEngine';
 import { useGameStore } from '../../games/bowling/store/useGameStore';
 import { ACTIVITIES } from '../../world/activities';
+import { ACTIVITIES as ACTIVITIES_3D } from '../../world3d/activities';
 import { worldRef } from '../../world/instance';
 import { OUTFITS, useWorldStore, type WorldScreen } from '../../world/worldStore';
 import { MuteButton } from '../MuteButton';
@@ -263,7 +264,7 @@ function OnlineChip() {
 function Hud() {
   const nearby = useWorldStore((s) => s.nearby);
   const toast = useWorldStore((s) => s.toast);
-  const a = ACTIVITIES.find((x) => x.id === nearby);
+  const a = ACTIVITIES_3D.find((x) => x.id === nearby) ?? ACTIVITIES.find((x) => x.id === nearby);
   return (
     <>
       <div className="world-brand">
@@ -279,7 +280,14 @@ function Hud() {
       {a && (
         <button className="world-prompt" style={{ borderColor: a.color }} onClick={click(() => worldRef.current?.interact())}>
           <b style={{ color: a.color }}>{a.name}</b> ·{' '}
-          {a.place ? (
+          {a.id === 'admin' ? (
+            <>
+              <span className="desktop-only">Pulsa E para acceder al modo administrador</span>
+              <span className="mobile-only">Toca para acceder ▶</span>
+            </>
+          ) : 'state' in a && a.state === 'closed' ? (
+            'Temporalmente no disponible'
+          ) : a.place ? (
             <>
               <span className="desktop-only">Pulsa E para jugar</span>
               <span className="mobile-only">Toca para jugar ▶</span>

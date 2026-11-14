@@ -184,6 +184,11 @@ class NetClient {
     return () => this.gameListeners.delete(fn);
   }
 
+  /** Connected to the room server right now. */
+  get online() {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+
   private readonly adminListeners = new Set<(ok: boolean) => void>();
 
   /** Asks the server for admin mode; `done` gets the answer (false at once if offline). */

@@ -22,7 +22,8 @@ import { poolRef } from '../games/pool/instance';
 import { PoolUI } from '../games/pool/ui/PoolUI';
 import { ArcadeUI } from '../games/arcade/ui/ArcadeUI';
 import { ChatUI } from './ChatUI';
-import { AdminPanel } from './AdminPanel';
+import { AdminLogin, BuildUI } from '../build/BuildUI';
+import { useBuildStore } from '../build/store';
 import { foosRef } from '../games/foosball/instance';
 import { FoosballUI } from '../games/foosball/ui/FoosballUI';
 
@@ -36,6 +37,7 @@ export function App() {
   const screen = useGameStore((s) => s.screen);
   const place = useWorldStore((s) => s.place);
   const worldScreen = useWorldStore((s) => s.screen);
+  const building = useBuildStore((s) => s.open);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,7 +93,7 @@ export function App() {
       <div id="pool-stage" ref={poolStageRef} className={place === 'pool' ? '' : 'hidden'} />
       <div id="foos-stage" ref={foosStageRef} className={place === 'foosball' ? '' : 'hidden'} />
       {(screen === 'loading' || worldScreen === 'loading') && <LoadingScreen />}
-      {place === 'world' && worldScreen !== 'loading' && <WorldUI />}
+      {place === 'world' && worldScreen !== 'loading' && !building && <WorldUI />}
       {place === 'bowling' && (
         <>
           {(screen === 'playing' || screen === 'paused') && <Hud />}
@@ -107,8 +109,9 @@ export function App() {
       {place === 'pool' && <PoolUI />}
       {place === 'arcade' && <ArcadeUI />}
       {place === 'foosball' && <FoosballUI />}
-      {worldScreen !== 'loading' && worldScreen !== 'title' && <ChatUI />}
-      {place === 'world' && worldScreen === 'explore' && <AdminPanel />}
+      {worldScreen !== 'loading' && worldScreen !== 'title' && !building && <ChatUI />}
+      {place === 'world' && <BuildUI />}
+      {place === 'world' && <AdminLogin />}
       <Fade />
     </>
   );

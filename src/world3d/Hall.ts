@@ -2,17 +2,14 @@ import * as THREE from 'three';
 import { HEAD_PIN_Z, rackPositions } from '../games/bowling/constants';
 import { createBallMesh, createPinMesh } from '../games/bowling/scene/pinMesh';
 import { laneWoodTexture } from '../games/bowling/scene/textures';
+import { canvas, tex } from '../utils/canvas';
 import { box, type Box } from '../world/collide';
+import { buildModel, lightOffset } from './catalog';
+import { ADMIN_PANEL, deriveActivities, footBox, H, HX, HZ, info, itemsOf, STATIC_BLOCKS, type HallConfig, type Item, type Lighting, type Surface, type SurfaceId } from './layout';
 import * as P from './props';
-import { HOCKEY_TABLES } from './activities';
-import { buildDecor, DECOR } from './decor';
-import type { HallConfig } from '../net/protocol';
-import { brick, darkWood, plaster, wainscot, woodFloor } from './textures';
+import { brick, concrete, darkWood, plaster, wainscot, woodFloor } from './textures';
 
-/** Hall footprint: x ∈ [-HX, HX], z ∈ [-HZ, HZ]. */
-export const HX = 16;
-export const HZ = 14;
-export const H = 4.2; // ceiling height
+export { H, HX, HZ };
 const T = 0.4; // wall thickness
 const WAINSCOT = 1.1; // height of the wood panelling
 
@@ -21,53 +18,217 @@ export const SPAWN = { x: 5.5, z: 11.2, yaw: Math.PI };
 const std = (color: THREE.ColorRepresentation, roughness = 0.7, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const WARM = 0xffcf96;
 
+interface Built {
+  obj: THREE.Object3D;
+  /** What the model was built from: rebuilt only when this changes. */
+  key: string;
+  light: THREE.PointLight | null;
+  sign: THREE.Sprite | null;
+}
+
+/** Texture for a surface material, sized for that surface. */
+function surfaceMap(s: Surface, id: SurfaceId) {
+  const big: [number, number] = id === 'suelo' || id === 'techo' ? [20, 17.5] : [8, 1.2];
+  switch (s.mat) {
+    case 'yeso': return plaster(big);
+    case 'madera': return id === 'suelo' ? woodFloor([20, 17.5]) : darkWood(id === 'techo' ? [6, 6] : [6, 1]);
+    case 'ladrillo': return brick(id === 'suelo' || id === 'techo' ? [24, 20] : [24, 3]);
+    case 'hormigon': return concrete(id === 'suelo' || id === 'techo' ? [12, 10] : [12, 1.6]);
+    default: return null;
+  }
+}
+
+/** "CERRADO" / "FUERA DE SERVICIO" plate floating over a game that is not open. */
+function stateSign(text: string) {
+  const [c, g] = canvas(512, 128);
+  g.fillStyle = '#7a1a12';
+  g.beginPath();
+  g.roundRect(4, 4, 504, 120, 20);
+  g.fill();
+  g.strokeStyle = '#f3e6d0';
+  g.lineWidth = 6;
+  g.stroke();
+  g.fillStyle = '#f3e6d0';
+  g.font = 'bold 56px Georgia, serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 256, 68);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(c), depthWrite: false }));
+  s.scale.set(1.2, 0.3, 1);
+  return s;
+}
+
 /**
- * The games hall: a warm, lived-in games lounge (wood, plaster, brick, lamps and rugs)
- * with the seven play zones. Exposes the collision boxes (for the player) and the
- * occluders (for the camera).
+ * The games hall: the building (walls, floor, ceiling, bowling lanes, bar wall, fireplace,
+ * entrance and the owner's panel) plus every movable item from the admin config.
+ * Exposes the collision boxes (for the player) and the occluders (for the camera).
  */
 export class Hall {
   readonly group = new THREE.Group();
   readonly colliders: Box[] = [];
   readonly occluders: THREE.Object3D[] = [];
+  /** Meshes of each editable surface (for picking) and their materials. */
+  readonly surfaceMeshes: THREE.Mesh[] = [];
+  private readonly surfaceMats = new Map<SurfaceId, THREE.MeshStandardMaterial>();
+  private readonly surfaceKeys = new Map<SurfaceId, string>();
   private fire: { flames: THREE.Group; light: THREE.PointLight } | null = null;
-  /** What the admin config recolours, and the admin's decorations. */
-  private wallMat!: THREE.MeshStandardMaterial;
-  private floorMat!: THREE.MeshStandardMaterial;
-  private roomLights: THREE.PointLight[] = [];
-  private readonly adminDecor = new THREE.Group();
+  private readonly staticColliders: Box[] = [];
+  /** The items, by id. */
+  readonly itemGroup = new THREE.Group();
+  readonly built = new Map<string, Built>();
+  private hemi!: THREE.HemisphereLight;
+  private ambient!: THREE.AmbientLight;
+  private lighting: Lighting = { ambience: 'normal', master: true, ambient: 1 };
+  private items: Item[] = [];
+  /** Hidden in build mode (beams, high signs) and the walls that are lowered for the cutaway view. */
+  private readonly tall: THREE.Object3D[] = [];
+  private readonly walls: THREE.Mesh[] = [];
 
   constructor() {
     this.shell();
     this.bowling();
-    this.billiards();
-    this.airHockey();
-    this.foosball();
-    this.darts();
-    this.arcade();
+    this.signs();
     this.lounge();
     this.bar();
     this.entrance();
-    this.decor();
-    this.lights();
-    this.group.add(this.adminDecor);
+    this.adminPanel();
+    this.hemi = new THREE.HemisphereLight(0xffe6c8, 0x3a2414, 0.6);
+    this.ambient = new THREE.AmbientLight(0x6a4a3a, 0.25);
+    this.group.add(this.hemi, this.ambient, this.itemGroup);
+    this.staticColliders.push(...this.colliders);
   }
 
-  /** Applies the admin's colours and rebuilds their decorations. */
+  // ------------------------------------------------------------------ config
+  /** Rebuilds what changed: surfaces, items (models, lights, closed signs), colliders and lighting. */
   applyConfig(cfg: HallConfig) {
-    this.wallMat.color.set(cfg.wall);
-    this.floorMat.color.set(cfg.floor);
-    for (const l of this.roomLights) l.color.set(cfg.light);
-    this.adminDecor.clear();
-    for (const d of cfg.decor) {
-      const o = buildDecor(d.kind, d.v);
-      o.position.set(d.x, DECOR[d.kind].wall ? d.y : 0, d.z);
-      o.rotation.y = d.r;
-      this.adminDecor.add(o);
+    for (const [id, s] of Object.entries(cfg.surfaces) as Array<[SurfaceId, Surface]>) this.applySurface(id, s);
+    const items = itemsOf(cfg);
+    this.items = items;
+    const acts = new Map(deriveActivities(items, cfg.acts).map((a) => [a.id, a]));
+    const alive = new Set<string>();
+    for (const it of items) {
+      alive.add(it.id);
+      const key = JSON.stringify([it.kind, it.color, it.v, it.fin]);
+      let b = this.built.get(it.id);
+      if (b && b.key !== key) {
+        this.itemGroup.remove(b.obj);
+        b = undefined;
+      }
+      if (!b) {
+        const obj = buildModel(it);
+        obj.userData.itemId = it.id;
+        obj.traverse((m) => (m.userData.itemId = it.id));
+        const off = lightOffset(it.kind);
+        let light: THREE.PointLight | null = null;
+        if (off) {
+          const li = info(it.kind).light!;
+          light = new THREE.PointLight(WARM, li.int, li.range, 1.4);
+          light.position.copy(off);
+          obj.add(light);
+        }
+        b = { obj, key, light, sign: null };
+        this.itemGroup.add(obj);
+        this.built.set(it.id, b);
+      }
+      const k = info(it.kind);
+      b.obj.position.set(it.x, k.wall ? it.y ?? k.y ?? 0 : 0, it.z);
+      b.obj.rotation.set(0, it.r, 0);
+      b.obj.scale.setScalar(k.scale ? it.s ?? 1 : 1);
+      // A game that is closed or off shows a plate over it.
+      const st = acts.get(it.id)?.state ?? 'open';
+      if (b.sign) {
+        b.obj.remove(b.sign);
+        b.sign = null;
+      }
+      if (k.game && st !== 'open') {
+        b.sign = stateSign(st === 'closed' ? 'CERRADO' : 'FUERA DE SERVICIO');
+        b.sign.position.set(0, k.wall ? 0.6 : 1.9, 0);
+        b.obj.add(b.sign);
+      }
+    }
+    for (const [id, b] of this.built) {
+      if (alive.has(id)) continue;
+      this.itemGroup.remove(b.obj);
+      this.built.delete(id);
+    }
+    this.colliders.length = 0;
+    this.colliders.push(...this.staticColliders);
+    for (const it of items) {
+      const f = footBox(it);
+      if (f) this.colliders.push(box(f.x, f.z, f.w, f.d));
+    }
+    this.lighting = cfg.lighting;
+    this.applyLights(0);
+  }
+
+  private applySurface(id: SurfaceId, s: Surface) {
+    const mat = this.surfaceMats.get(id);
+    if (!mat) return;
+    const key = s.mat;
+    if (this.surfaceKeys.get(id) !== key) {
+      mat.map?.dispose();
+      mat.map = surfaceMap(s, id);
+      mat.needsUpdate = true;
+      this.surfaceKeys.set(id, key);
+    }
+    mat.color.set(s.color);
+    mat.roughness = s.rough;
+    mat.metalness = s.mat === 'metal' ? Math.max(0.6, s.metal) : s.metal;
+    mat.emissive.set(s.color).multiplyScalar(s.glow * 0.6);
+  }
+
+  /** Light colour and level from the item, the master switch and the ambience (`t` animates "fiesta"). */
+  private applyLights(t: number) {
+    const L = this.lighting;
+    const amb = { normal: [0.6, 0.25, 1, 0xffe6c8], noche: [0.22, 0.1, 0.55, 0x8a9ad0], arcade: [0.3, 0.12, 0.85, 0xa88aff], oscuro: [0.07, 0.03, 0.22, 0x8a7a6a], fiesta: [0.3, 0.12, 1, 0xffc0e0] }[L.ambience];
+    this.hemi.intensity = (amb[0] as number) * L.ambient;
+    this.hemi.color.setHex(amb[3] as number);
+    this.ambient.intensity = (amb[1] as number) * L.ambient;
+    let i = 0;
+    for (const it of this.items) {
+      const b = this.built.get(it.id);
+      if (!b?.light) continue;
+      const li = info(it.kind).light!;
+      const on = L.master && it.on !== false;
+      b.light.visible = on;
+      b.light.intensity = (it.int ?? li.int) * (amb[2] as number);
+      const c = b.light.color.set(it.color ?? info(it.kind).color);
+      if (L.ambience === 'arcade') c.lerp(new THREE.Color(i % 2 ? 0x4fd8ff : 0xc04fff), 0.6);
+      if (L.ambience === 'fiesta') c.setHSL((t * 0.15 + i * 0.17) % 1, 0.9, 0.55);
+      if (L.ambience === 'noche') c.lerp(new THREE.Color(0xff9a5a), 0.3);
+      i++;
     }
   }
 
-  /** Places an object and blocks a floor footprint for the player. */
+  /** Flickers the fire and runs the party lights (call every frame with the running time in seconds). */
+  update(t: number) {
+    if (this.lighting.ambience === 'fiesta') this.applyLights(t);
+    const f = this.fire;
+    if (!f) return;
+    const n = Math.sin(t * 9.1) * 0.5 + Math.sin(t * 13.7 + 1.3) * 0.3 + Math.sin(t * 23.3) * 0.2;
+    f.light.intensity = 6 + n * 1.6;
+    f.flames.children.forEach((m, i) => {
+      m.scale.y = 1 + 0.18 * Math.sin(t * (8 + i * 1.7) + i);
+      m.scale.x = m.scale.z = 1 + 0.08 * Math.sin(t * (11 + i) + i * 2);
+    });
+  }
+
+  /** Build mode cutaway: walls down to waist height and no beams or high signs, so the hall reads from above. */
+  cutaway(on: boolean) {
+    const k = on ? 0.3 : 1;
+    for (const w of this.walls) {
+      w.scale.y = k;
+      w.position.y = (H * k) / 2;
+    }
+    for (const o of this.tall) o.visible = !on;
+  }
+
+  /** Object3D of an item (for picking / highlighting). */
+  objectOf(id: string) {
+    return this.built.get(id)?.obj ?? null;
+  }
+
+  // ------------------------------------------------------------------ the building
   private put(o: THREE.Object3D, x: number, z: number, rotY = 0, block?: [number, number]) {
     o.position.set(x, o.position.y, z);
     o.rotation.y = rotY;
@@ -79,76 +240,78 @@ export class Hall {
     return o;
   }
 
-  /** Painted wooden signboard on a wall or hanging. */
   private sign(text: string, h: number, x: number, y: number, z: number, rotY: number) {
     const s = P.woodSign(text, h);
     s.position.set(x, y, z);
     s.rotation.y = rotY;
     this.group.add(s);
+    if (y > 2) this.tall.push(s);
     return s;
   }
 
-  /** Something hung on a wall: the wall at x = ±HX or z = ±HZ, facing into the room. */
-  private onWall(o: THREE.Object3D, wall: 'n' | 's' | 'e' | 'w', along: number, y: number) {
-    const inset = 0.03;
-    if (wall === 'n') this.put(o, along, -HZ + inset, 0);
-    if (wall === 's') this.put(o, along, HZ - inset, Math.PI);
-    if (wall === 'w') this.put(o, -HX + inset, along, Math.PI / 2);
-    if (wall === 'e') this.put(o, HX - inset, along, -Math.PI / 2);
-    o.position.y = y;
+  private surface(id: SurfaceId, mat: THREE.MeshStandardMaterial) {
+    this.surfaceMats.set(id, mat);
+    this.surfaceKeys.set(id, id === 'suelo' || id === 'techo' ? 'madera' : 'yeso');
+    return mat;
   }
 
   private shell() {
-    this.floorMat = new THREE.MeshStandardMaterial({ map: woodFloor([20, 17.5]), roughness: 0.5, color: 0xd8ccc0 });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * HX, 2 * HZ), this.floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * HX, 2 * HZ), this.surface('suelo', new THREE.MeshStandardMaterial({ map: woodFloor([20, 17.5]), roughness: 0.5, color: 0xd8ccc0 })));
     floor.rotation.x = -Math.PI / 2;
+    floor.userData.surface = 'suelo';
     this.group.add(floor);
+    this.surfaceMeshes.push(floor);
 
-    const wallMat = (this.wallMat = new THREE.MeshStandardMaterial({ map: plaster([8, 1.2]), roughness: 0.95 }));
     const panelMat = new THREE.MeshStandardMaterial({ map: wainscot([24, 1]), roughness: 0.6 });
-    const walls: Array<[number, number, number, number]> = [
-      [0, -HZ - T / 2, 2 * HX + 2 * T, T],
-      [0, HZ + T / 2, 2 * HX + 2 * T, T],
-      [-HX - T / 2, 0, T, 2 * HZ],
-      [HX + T / 2, 0, T, 2 * HZ],
+    const walls: Array<[SurfaceId, number, number, number, number]> = [
+      ['pared-n', 0, -HZ - T / 2, 2 * HX + 2 * T, T],
+      ['pared-s', 0, HZ + T / 2, 2 * HX + 2 * T, T],
+      ['pared-o', -HX - T / 2, 0, T, 2 * HZ],
+      ['pared-e', HX + T / 2, 0, T, 2 * HZ],
     ];
-    for (const [x, z, w, d] of walls) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), wallMat);
+    for (const [id, x, z, w, d] of walls) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), this.surface(id, new THREE.MeshStandardMaterial({ map: plaster([8, 1.2]), roughness: 0.95 })));
       m.position.set(x, H / 2, z);
+      m.userData.surface = id;
       this.group.add(m);
+      this.walls.push(m);
       this.occluders.push(m);
+      this.surfaceMeshes.push(m);
       this.colliders.push(box(x, z, w, d));
       // Wood panelling on the inner face, with a moulded rail on top.
       const p = new THREE.Mesh(new THREE.BoxGeometry(w > d ? w : 0.04, WAINSCOT, w > d ? 0.04 : d), panelMat);
       const inward = (v: number) => v - Math.sign(v) * (T / 2 + 0.02);
       p.position.set(w > d ? x : inward(x), WAINSCOT / 2, w > d ? inward(z) : z);
+      p.userData.surface = id;
       this.group.add(p);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(w > d ? w : 0.07, 0.05, w > d ? 0.07 : d), std(0x4a2c18, 0.5));
       rail.position.set(p.position.x, WAINSCOT, p.position.z);
       this.group.add(rail);
     }
 
-    // Warm wooden ceiling with exposed beams.
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(2 * HX, 2 * HZ), new THREE.MeshStandardMaterial({ map: darkWood([6, 6]), roughness: 0.8, color: 0x8a6a55 }));
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(2 * HX, 2 * HZ), this.surface('techo', new THREE.MeshStandardMaterial({ map: darkWood([6, 6]), roughness: 0.8, color: 0x8a6a55 })));
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.y = H;
+    ceiling.userData.surface = 'techo';
     this.group.add(ceiling);
+    this.surfaceMeshes.push(ceiling);
     const beamMat = new THREE.MeshStandardMaterial({ map: darkWood([4, 1]), roughness: 0.7 });
     for (let x = -14; x <= 14; x += 4) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.3, 2 * HZ), beamMat);
       b.position.set(x, H - 0.15, 0);
       this.group.add(b);
+      this.tall.push(b);
     }
 
     // Structural pillars, wood-clad with a brass band.
-    for (const [x, z] of [[-4, -3], [4, -3], [-4, 6.5], [4, 6.5]]) {
+    for (const s of STATIC_BLOCKS.slice(0, 4)) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, H, 0.6), new THREE.MeshStandardMaterial({ map: darkWood([1, 3]), roughness: 0.6 }));
-      p.position.set(x, H / 2, z);
+      p.position.set(s.x, H / 2, s.z);
       this.group.add(p);
       this.occluders.push(p);
-      this.colliders.push(box(x, z, 0.6, 0.6));
+      this.colliders.push(box(s.x, s.z, 0.6, 0.6));
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.06, 0.64), std(0xc29a52, 0.3, 0.85));
-      band.position.set(x, WAINSCOT, z);
+      band.position.set(s.x, WAINSCOT, s.z);
       this.group.add(band);
     }
     this.sign('VIRTUAL ARCADE', 0.55, 0, 3.3, -HZ + 0.05, 0);
@@ -175,7 +338,6 @@ export class Hall {
         gutter.position.set(x + s * 0.65, 0.12, (z0 + z1) / 2);
         this.group.add(gutter);
       }
-      // Pin deck: the same pins as the simulator, rack shifted to the end of this short lane.
       for (const [px, pz] of rackPositions()) {
         const pin = createPinMesh();
         pin.position.set(x + px, 0.012, -HZ + 1.6 + (pz - HEAD_PIN_Z));
@@ -185,7 +347,6 @@ export class Hall {
       mask.position.set(x, 1.6, -HZ + 2.6);
       this.group.add(mask);
       this.sign(String(i + 1), 0.4, x, 1.6, -HZ + 2.66, 0);
-      // Ball return with a couple of balls.
       if (i < 2) {
         const ret = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.7, 0.9), new THREE.MeshStandardMaterial({ map: darkWood(), roughness: 0.5 }));
         ret.position.set(x + 1, 0.35, -5.4);
@@ -198,12 +359,10 @@ export class Hall {
         });
       }
     }
-    // One warm light over the pin decks.
     const spot = new THREE.SpotLight(WARM, 30, 9, 0.9, 0.6);
     spot.position.set(-10, 3.6, -HZ + 4);
     spot.target.position.set(-10, 0, -HZ + 1.2);
     this.group.add(spot, spot.target);
-    // Lanes and the approach area.
     this.colliders.push(box(-10, (z0 + z1) / 2, 6.4, len));
     const approach = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.6), laneMat);
     approach.rotation.x = -Math.PI / 2;
@@ -212,22 +371,11 @@ export class Hall {
     const foul = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.005, 0.03), std(0x8a1a12, 0.6));
     foul.position.set(-10, 0.015, z0);
     this.group.add(foul);
-    this.put(P.bench(0x6b2f22), -11.5, -2.6, Math.PI, [1.8, 0.5]);
-    this.put(P.bench(0x6b2f22), -8.5, -2.6, Math.PI, [1.8, 0.5]);
     this.sign('BOLERA', 0.5, -10, 3.2, -HZ + 0.06, 0);
   }
 
-  private billiards() {
-    for (const x of [7.5, 12.5]) {
-      this.put(P.poolTable(), x, -10.6, 0, [2.9, 1.6]);
-      const lamp = P.poolLamp();
-      lamp.position.set(x, 2.35, -10.6);
-      this.group.add(lamp);
-      const l = new THREE.PointLight(0xffe2b0, 7, 4.5, 1.5);
-      l.position.set(x, 2.1, -10.6);
-      this.group.add(l);
-    }
-    // Cue rack on the wall.
+  /** Zone boards on the walls, and the pool cue rack. */
+  private signs() {
     const rack = new THREE.Group();
     rack.add(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.1), std(0x4a2a17)));
     for (let i = 0; i < 6; i++) {
@@ -238,103 +386,33 @@ export class Hall {
     rack.position.set(10, 0.4, -HZ + 0.1);
     this.group.add(rack);
     this.sign('BILLAR', 0.45, 10, 3.2, -HZ + 0.06, 0);
-    // Flag between a photo of Pedro Sánchez (La Moncloa, CC BY) and the emoji picture.
-    this.onWall(buildDecor('bandera-il'), 'n', 14, 2.7);
-    this.onWall(buildDecor('foto-sanchez'), 'n', 12.6, 2.2);
-    this.onWall(buildDecor('emoji-china'), 'n', 15.3, 2.2);
-  }
-
-  private airHockey() {
-    HOCKEY_TABLES.forEach((t, i) => this.put(P.airHockeyTable(i ? 0x3a6bb0 : 0xa8343f), t.x, t.z, 0, [2.2, 1.15]));
     this.sign('AIR HOCKEY', 0.4, HX - 0.06, 3.0, 2.2, -Math.PI / 2);
-  }
-
-  private foosball() {
-    this.put(P.foosballTable(), -1.6, 0, 0, [1.4, 1.3]);
-    this.put(P.foosballTable(), 2.6, 0, 0, [1.4, 1.3]);
-    // Hanging double-sided board between the two tables.
     for (const r of [0, Math.PI]) this.sign('FUTBOLÍN', 0.36, 0.5, 2.9, -0.2 + (r ? -0.03 : 0.03), r);
     for (const s of [-1, 1]) {
       const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, H - 3.1), std(0x222222, 0.5, 0.5));
       chain.position.set(0.5 + s * 0.7, (H + 3.1) / 2, -0.2);
       this.group.add(chain);
     }
-  }
-
-  private darts() {
-    [0, 2.5, 5].forEach((z) => {
-      this.put(P.dartCabinet(), -HX + 0.07, z, Math.PI / 2);
-      const oche = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.01, 0.6), std(0xc29a52, 0.3, 0.85));
-      oche.position.set(-HX + 2.37, 0.01, z);
-      this.group.add(oche);
-      // Small brass picture light above each board.
-      const l = new THREE.SpotLight(WARM, 6, 3.5, 0.6, 0.5);
-      l.position.set(-HX + 0.8, 2.7, z);
-      l.target.position.set(-HX, 1.73, z);
-      this.group.add(l, l.target);
-    });
-    // High tables for the dart players.
-    for (const z of [1.25, 3.75]) {
-      const t = new THREE.Group();
-      const top = new THREE.MeshStandardMaterial({ map: darkWood(), roughness: 0.45 });
-      t.add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.04, 24), top).translateY(1.05));
-      t.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.05, 10), std(0x2a2a2a, 0.4, 0.6)).translateY(0.52));
-      t.add(new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.03, 20), std(0x2a2a2a, 0.4, 0.6)));
-      this.put(t, -11.4, z, 0, [0.7, 0.7]);
-    }
     this.sign('DARDOS', 0.4, -HX + 0.06, 3.0, 2.5, Math.PI / 2);
-  }
-
-  private arcade() {
-    const games: Array<[number, string]> = [[300, 'PINBALL'], [190, 'RACER'], [20, 'INVADERS'], [120, 'BLOCKS']];
-    games.forEach(([hue, title], i) => this.put(P.arcadeCabinet(i + 3, hue, title), HX - 0.45, 8.6 + i * 1.0, -Math.PI / 2, [0.8, 0.75]));
-    games.slice(0, 2).forEach(([hue, title], i) => this.put(P.arcadeCabinet(i + 9, (hue + 60) % 360, title), 10.2 + i * 1.0, HZ - 0.45, Math.PI, [0.75, 0.8]));
     this.sign('RECREATIVAS', 0.38, HX - 0.06, 3.0, 10.1, -Math.PI / 2);
   }
 
-  /** Reading corner: rug, velvet sofas, armchair, books and a floor lamp. */
+  /** The fireplace (part of the wall) and its light. */
   private lounge() {
-    const rug = P.rug(4.2, 3.2, ['#8a3b2a', '#3f2a1e', '#d8b98a']);
-    rug.position.set(-13, 0.006, 10.8);
-    this.group.add(rug);
-    // Fireplace on the west wall; sofas and an armchair gathered round it.
     const fp = P.fireplace(H);
     this.put(fp.group, -HX + 0.23, 10.8, Math.PI / 2, [1.8, 1.2]);
     const fireLight = new THREE.PointLight(0xff9a4a, 6, 6, 1.6);
     fireLight.position.set(-HX + 0.9, 0.7, 10.8);
     this.group.add(fireLight);
     this.fire = { flames: fp.flames, light: fireLight };
-    this.put(P.sofa(0x5b6b3a), -12.9, 12.9, Math.PI, [2, 0.85]);
-    this.put(P.sofa(0x7a3b2a), -11.3, 10.8, -Math.PI / 2, [2, 0.85]);
-    this.put(P.armchair(0xb07a3a), -13.5, 8.9, -0.35, [0.85, 0.8]); // between the table and the fire
-    this.put(P.coffeeTable(), -13.2, 10.8, Math.PI / 2, [1.1, 0.65]);
-    this.put(P.floorLamp(), -15.2, 12.9, 0, [0.4, 0.4]);
-    this.put(P.sideTable(), -11.3, 12.9, 0, [0.5, 0.5]);
-    this.onWall(P.bookshelf(1.8, 2.2), 'w', 7.6, 0);
-    this.onWall(P.frame(21, 1.1, 0.8), 's', -12.5, 2.3);
-    const l = new THREE.PointLight(WARM, 8, 7, 1.5);
-    l.position.set(-13, 2.4, 11.2);
-    this.group.add(l);
     this.sign('SALÓN', 0.32, -12.5, 3.25, HZ - 0.06, Math.PI);
   }
 
   private bar() {
-    // Exposed brick behind the bar.
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(7.4, H), new THREE.MeshStandardMaterial({ map: brick([6, 4]), roughness: 0.95 }));
     wall.position.set(-4.5, H / 2, HZ - 0.025);
     wall.rotation.y = Math.PI;
     this.group.add(wall);
-    this.put(P.barCounter(4.6), -4.5, 11.4, Math.PI, [4.7, 0.8]);
-    this.put(P.backBar(4.6), -4.5, HZ - 0.3, Math.PI, [4.6, 0.6]);
-    for (let i = 0; i < 5; i++) this.put(P.barStool(), -6.4 + i * 0.95, 10.5, 0, [0.4, 0.4]);
-    for (const x of [-6, -4.5, -3]) {
-      const p = P.pendant(0x2c3a2f, 1.5);
-      p.position.set(x, H, 11.4);
-      this.group.add(p);
-    }
-    const l = new THREE.PointLight(WARM, 10, 7, 1.5);
-    l.position.set(-4.5, 2.5, 11.6);
-    this.group.add(l);
     this.sign('BAR', 0.45, -4.5, 3.3, HZ - 0.08, Math.PI);
   }
 
@@ -349,7 +427,6 @@ export class Hall {
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.14), frameMat);
     top.position.set(x, 2.7, HZ - 0.06);
     this.group.add(top);
-    // Glass double door with a warm street glow behind it.
     const door = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 2.6), new THREE.MeshStandardMaterial({ color: 0x8aa0a8, emissive: 0x6a4a2a, emissiveIntensity: 0.5, roughness: 0.1, metalness: 0.3 }));
     door.position.set(x, 1.3, HZ - 0.02);
     door.rotation.y = Math.PI;
@@ -363,49 +440,34 @@ export class Hall {
     this.sign('BIENVENIDOS', 0.3, x, 3.1, HZ - 0.06, Math.PI);
   }
 
-  /** Paintings, plants and rugs that make it feel lived in. */
-  private decor() {
-    const art: Array<[number, 'n' | 's' | 'e' | 'w', number]> = [
-      [3, 'n', 2.5], [5, 'n', -3], [8, 'w', -4], [13, 'w', -8.5], [15, 'e', -4.5], [9, 's', 0.5], [27, 's', 10],
-    ];
-    for (const [seed, wall, along] of art) this.onWall(P.frame(seed), wall, along, 2.2);
-    for (const [x, z] of [[-15.2, 13.2], [-9.4, 13.3], [-15.2, -2.2], [7.8, 13.2], [15.2, -2.6], [15.2, 6.9], [-3.3, -3.6], [3.3, -3.6]]) this.put(P.plant(), x, z, 0, [0.5, 0.5]);
-    // Rugs under the foosball tables and in front of the arcade.
-    const r1 = P.rug(7.2, 3.6, ['#2f4a5a', '#1f2f3a', '#c9a46a']);
-    r1.position.set(0.5, 0.006, 0.2);
-    this.group.add(r1);
-    const r2 = P.rug(3, 4.6, ['#5a2a3a', '#2a1a20', '#d8b98a']);
-    r2.rotation.z = Math.PI / 2;
-    r2.position.set(13.4, 0.006, 10.3);
-    this.group.add(r2);
-    // Pendant lamps over the middle of the room (only a few carry real lights).
-    for (const [x, z] of [[-1.6, 0], [2.6, 0], [0.5, 6.5], [0.5, -6.5], [6, 3], [-7, 3.5], [9.5, 9.5], [6.5, -3.5]]) {
-      const p = P.pendant(0x3b2a1e, 1.2);
-      p.position.set(x, H, z);
-      this.group.add(p);
-    }
-  }
-
-  /** Flickers the fire (call every frame with the running time in seconds). */
-  update(t: number) {
-    const f = this.fire;
-    if (!f) return;
-    const n = Math.sin(t * 9.1) * 0.5 + Math.sin(t * 13.7 + 1.3) * 0.3 + Math.sin(t * 23.3) * 0.2;
-    f.light.intensity = 6 + n * 1.6;
-    f.flames.children.forEach((m, i) => {
-      m.scale.y = 1 + 0.18 * Math.sin(t * (8 + i * 1.7) + i);
-      m.scale.x = m.scale.z = 1 + 0.08 * Math.sin(t * (11 + i) + i * 2);
-    });
-  }
-
-  private lights() {
-    this.group.add(new THREE.HemisphereLight(0xffe6c8, 0x3a2414, 0.6));
-    this.group.add(new THREE.AmbientLight(0x6a4a3a, 0.25));
-    for (const [x, z] of [[0.5, 0], [0.5, 6.5], [0.5, -6.5], [8, 3], [-7, 3.5], [11, 9.5]]) {
-      const l = new THREE.PointLight(WARM, 16, 11, 1.4);
-      l.position.set(x, H - 1.5, z);
-      this.group.add(l);
-      this.roomLights.push(l);
-    }
+  /** Brass plate by the door with a red button: the owner's access to build mode. */
+  private adminPanel() {
+    const g = new THREE.Group();
+    const [c, ctx] = canvas(256, 384);
+    ctx.fillStyle = '#2a1d14';
+    ctx.fillRect(0, 0, 256, 384);
+    ctx.strokeStyle = '#c9a46a';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, 236, 364);
+    ctx.fillStyle = '#f1e2c2';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 30px Georgia, serif';
+    ctx.fillText('ADMINISTRACIÓN', 128, 70);
+    ctx.fillStyle = '#c9a46a';
+    ctx.font = 'bold 26px "Courier New", monospace';
+    ctx.fillText('OWNER ACCESS', 128, 112);
+    ctx.font = '20px Georgia, serif';
+    ctx.fillStyle = '#e8d6b0';
+    ctx.fillText('Solo personal', 128, 330);
+    ctx.fillText('autorizado', 128, 356);
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.75, 0.04), std(0xc29a52, 0.3, 0.85)).translateZ(-0.02));
+    g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.66), new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.6 })).translateZ(0.001));
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 24), new THREE.MeshStandardMaterial({ color: 0xc4301c, emissive: 0x801a10, emissiveIntensity: 0.8, roughness: 0.3 }));
+    btn.rotation.x = Math.PI / 2;
+    btn.position.set(0, -0.03, 0.03);
+    g.add(btn);
+    g.position.set(ADMIN_PANEL.x, 1.45, ADMIN_PANEL.z);
+    g.rotation.y = Math.PI;
+    this.group.add(g);
   }
 }

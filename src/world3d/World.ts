@@ -4,10 +4,10 @@ import { audio } from '../audio/AudioEngine';
 import { QUALITY } from '../config/settings';
 import { useGameStore } from '../games/bowling/store/useGameStore';
 import { damp } from '../utils/math';
-import { ACTIVITIES, nearestActivity, type Activity } from './activities';
+import { ACTIVITIES, ADMIN_ID, nearestActivity, setLayout, type Activity } from './activities';
 import { Avatar } from './Avatar';
 import { resolve } from '../world/collide';
-import { H as CEILING, Hall, HX, HZ, SPAWN } from './Hall';
+import { H as CEILING, Hall, SPAWN } from './Hall';
 import { OUTFITS, useWorldStore } from '../world/worldStore';
 import { useHockeyStore } from '../games/airhockey/store';
 import { useDartsStore } from '../games/darts/store';
@@ -15,8 +15,8 @@ import { lastSaid } from '../net/chat';
 import { useFoosStore } from '../games/foosball/store';
 import { usePoolStore } from '../games/pool/store';
 import { net, useAdminStore } from '../net/client';
-import type { DecorItem, DecorKind } from '../net/protocol';
-import { DECOR } from './decor';
+import { BuildMode } from './BuildMode';
+import { enterBuild, useBuildStore } from '../build/store';
 import { hockeyRef } from '../games/airhockey/instance';
 import { HockeyLobby, NET_OFFSET, SPOT_R, SPOTS, useLobbyStore } from './hockeyLobby';
 
@@ -82,6 +82,8 @@ export class World {
   /** Until the player zooms, portrait screens get a farther camera. */
   private zoomed = false;
   private readonly unsub: () => void;
+  /** The owner's build mode (camera, picking and dragging while it is on). */
+  readonly build: BuildMode;
 
   constructor(private readonly host: HTMLElement) {
     const quality = QUALITY[useGameStore.getState().settings.quality];
@@ -101,8 +103,6 @@ export class World {
     this.avatar = new Avatar(OUTFITS[useWorldStore.getState().outfit]?.outfit ?? OUTFITS[0].outfit);
     this.scene.add(this.myBubble);
     this.scene.add(this.hall.group, this.avatar.root);
-    this.buildMarkers();
-    this.buildSpots();
 
     const unsubQuality = useGameStore.subscribe((st, prev) => {
       if (st.settings.quality !== prev.settings.quality) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[st.settings.quality].pixelRatio));
@@ -111,9 +111,21 @@ export class World {
       if (st.outfit !== prev.outfit) this.avatar.setOutfit(OUTFITS[st.outfit].outfit);
       if (st.screen !== prev.screen && st.screen !== 'explore') this.keys.clear();
     });
-    this.hall.applyConfig(useAdminStore.getState().config);
-    const unsubAdmin = useAdminStore.subscribe((st, prev) => st.config !== prev.config && this.hall.applyConfig(st.config));
-    this.unsub = () => (unsubQuality(), unsubWorld(), unsubAdmin());
+    this.build = new BuildMode(this.scene, this.camera, this.renderer.domElement, this.hall);
+    this.applyConfig();
+    const unsubAdmin = useAdminStore.subscribe((st, prev) => st.config !== prev.config && this.applyConfig());
+    const unsubBuild = useBuildStore.subscribe((st, prev) => {
+      if (st.open === prev.open) return;
+      if (st.open) {
+        document.exitPointerLock?.();
+        this.keys.clear();
+        this.build.enter(this.pos.x, this.pos.z);
+      } else {
+        this.build.leave();
+        this.snapCam = true;
+      }
+    });
+    this.unsub = () => (unsubQuality(), unsubWorld(), unsubAdmin(), unsubBuild());
 
     const c = this.renderer.domElement;
     window.addEventListener('keydown', this.onKeyDown);
@@ -124,6 +136,7 @@ export class World {
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
     c.addEventListener('wheel', this.onWheel, { passive: false });
+    c.addEventListener('contextmenu', (e) => this.build.active && e.preventDefault());
     document.addEventListener('pointerlockchange', this.onLockChange);
     window.addEventListener('resize', this.resize);
     this.resize();
@@ -170,34 +183,33 @@ export class World {
     const w = useWorldStore.getState();
     if (!this.exploring || this.busy || !w.nearby) return;
     const a = ACTIVITIES.find((x) => x.id === w.nearby)!;
-    if (!a.place) {
+    if (a.id === ADMIN_ID) {
       audio.ui();
-      w.showToast(`${a.name} · en construcción, ¡muy pronto!`);
+      document.exitPointerLock?.();
+      this.keys.clear();
+      // Already logged in on this connection: straight in; otherwise ask for the password.
+      if (useAdminStore.getState().admin) enterBuild();
+      else useBuildStore.getState().set({ login: true });
       return;
     }
-    if (useAdminStore.getState().config.closed.includes(a.place as never)) {
+    if (!a.place) return;
+    if (a.state !== 'open') {
       audio.ui();
-      w.showToast(`${a.name} · cerrado por el administrador`);
+      w.showToast(`${a.name} · temporalmente no disponible`);
       return;
     }
     this.start(a);
   }
 
-  /** Where a new decoration goes: on the wall nearest the player, or on the floor in front of them. */
-  decorSpot(kind: DecorKind, v: number): DecorItem {
-    const { x, z } = this.pos;
-    if (!DECOR[kind].wall) {
-      const f = this.facing;
-      return { kind, v, x: x + Math.sin(f) * 1.2, z: z + Math.cos(f) * 1.2, y: 0, r: f + Math.PI };
-    }
-    const walls: Array<[number, DecorItem]> = [
-      [z + HZ, { kind, v, x, z: -HZ + 0.03, y: 2.2, r: 0 }],
-      [HZ - z, { kind, v, x, z: HZ - 0.03, y: 2.2, r: Math.PI }],
-      [x + HX, { kind, v, x: -HX + 0.03, z, y: 2.2, r: Math.PI / 2 }],
-      [HX - x, { kind, v, x: HX - 0.03, z, y: 2.2, r: -Math.PI / 2 }],
-    ];
-    return walls.sort((a, b) => a[0] - b[0])[0][1];
+  /** Rebuilds the hall, the play spots and their markers from the admin config. */
+  private applyConfig() {
+    const cfg = useAdminStore.getState().config;
+    this.hall.applyConfig(cfg);
+    setLayout(cfg);
+    this.buildMarkers();
+    this.buildSpots();
   }
+
 
   private start(a: Activity) {
     const w = useWorldStore.getState();
@@ -221,7 +233,7 @@ export class World {
 
   /** Both players said ready on an air hockey table: open the online match. */
   private startOnline(role: 'host' | 'guest', rival: { id: string; name: string }, _table: number) {
-    if (useAdminStore.getState().config.closed.includes('airhockey')) return useWorldStore.getState().showToast('Air hockey · cerrado por el administrador');
+    if (ACTIVITIES.find((a) => a.id === `airhockey-${_table + 1}`)?.state !== 'open') return useWorldStore.getState().showToast('Air hockey · temporalmente no disponible');
     const w = useWorldStore.getState();
     this.busy = true;
     audio.ui();
@@ -268,11 +280,14 @@ export class World {
 
   // ------------------------------------------------------------------ markers
   private buildMarkers() {
+    for (const g of this.markers.values()) this.scene.remove(g);
+    this.markers.clear();
     for (const a of ACTIVITIES) {
+      if (a.state === 'off') continue;
       const g = new THREE.Group();
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.42, 0.5, 48),
-        new THREE.MeshBasicMaterial({ color: a.color, transparent: true, opacity: 0.35, toneMapped: false, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: a.state === 'closed' ? '#8a3a30' : a.color, transparent: true, opacity: 0.35, toneMapped: false, depthWrite: false }),
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.025;
@@ -303,6 +318,8 @@ export class World {
 
   // ------------------------------------------------------------------ online air hockey circles
   private buildSpots() {
+    for (const r of this.spotRings.values()) this.scene.remove(r);
+    this.spotRings.clear();
     for (const s of SPOTS) {
       const color = s.side === 'blue' ? 0x3a8bff : 0xff3b4f;
       const ring = new THREE.Mesh(
@@ -413,7 +430,9 @@ export class World {
 
   // ------------------------------------------------------------------ input
   private onKeyDown = (e: KeyboardEvent) => {
-    if (!this.live || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+    if (!this.live || ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
+    if (this.build.active) return this.build.onKeyDown(e);
+    if (useBuildStore.getState().login) return;
     const w = useWorldStore.getState();
     if (e.code === 'Escape') {
       if (w.screen === 'explore') this.pause();
@@ -426,11 +445,18 @@ export class World {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   };
 
-  private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code);
+  private onKeyUp = (e: KeyboardEvent) => (this.keys.delete(e.code), this.build.onKeyUp(e));
 
-  private onBlur = () => this.keys.clear();
+  private onBlur = () => (this.keys.clear(), this.build.blur());
 
   private onPointerDown = (e: PointerEvent) => {
+    if (this.live && this.build.active) {
+      if (e.pointerType === 'touch') {
+        this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.touches.size === 2) return void (this.pinch = this.pinchDist());
+      }
+      return this.build.onPointerDown(e);
+    }
     if (!this.exploring) return;
     if (e.pointerType === 'mouse' && !document.pointerLockElement) {
       // Pointer lock gives FPS-style mouse look; if refused, dragging still orbits.
@@ -453,6 +479,18 @@ export class World {
   }
 
   private onPointerMove = (e: PointerEvent) => {
+    if (this.live && this.build.active) {
+      const t = this.touches.get(e.pointerId);
+      if (t && this.touches.size === 2) {
+        t.x = e.clientX;
+        t.y = e.clientY;
+        const d = this.pinchDist();
+        this.build.zoom(this.pinch / Math.max(d, 1));
+        this.pinch = d;
+        return;
+      }
+      return this.build.onPointerMove(e);
+    }
     if (!this.exploring) return;
     const t = this.touches.get(e.pointerId);
     if (t) {
@@ -476,15 +514,17 @@ export class World {
 
   private onPointerUp = (e: PointerEvent) => {
     this.touches.delete(e.pointerId);
+    if (this.build.active) this.build.onPointerUp(e);
     if (this.drag?.id === e.pointerId) this.drag = null;
   };
 
   private onLockChange = () => {
     // Browsers swallow ESC to release the lock: treat that as "open the menu".
-    if (!document.pointerLockElement && this.exploring && !this.busy) this.pause();
+    if (!document.pointerLockElement && this.exploring && !this.busy && !this.build.active && !useBuildStore.getState().login) this.pause();
   };
 
   private onWheel = (e: WheelEvent) => {
+    if (this.live && this.build.active) return this.build.onWheel(e);
     if (!this.exploring) return;
     e.preventDefault();
     this.zoom(Math.sign(e.deltaY) * 0.5);
@@ -516,7 +556,18 @@ export class World {
     this.time += dt;
     this.hall.update(this.time);
     const w = useWorldStore.getState();
-    if (w.screen === 'explore') this.move(dt);
+    if (this.build.active) {
+      // Build mode: the character waits where it was; the build camera takes over.
+      this.vel.multiplyScalar(0);
+      this.avatar.update(dt, 0, this.time);
+      this.updateGhosts(dt);
+      if (w.nearby) w.setNearby(null);
+      this.updateMarkers(null);
+      this.build.update(dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    if (w.screen === 'explore' && !useBuildStore.getState().login) this.move(dt);
     else this.vel.multiplyScalar(0);
     this.avatar.update(dt, this.vel.length(), this.time);
     this.updateGhosts(dt);

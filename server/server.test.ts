@@ -100,18 +100,20 @@ describe('admin', () => {
     await Promise.all([a.open, b.open]);
     a.send({ t: 'hello', name: 'A', outfit: 0 });
     b.send({ t: 'hello', name: 'B', outfit: 0 });
-    expect((await a.next('config')).cfg.closed).toEqual([]);
+    expect((await a.next('config')).cfg.items).toBeNull();
     await b.next('config');
-    a.send({ t: 'config', cfg: { wall: '#ff0000', closed: ['pool'] } });
+    a.send({ t: 'config', cfg: { items: [] } });
     a.send({ t: 'admin', key: 'mal' });
     expect((await a.next('admin')).ok).toBe(false);
     a.send({ t: 'admin', key: 'secreto' });
     expect((await a.next('admin')).ok).toBe(true);
-    a.send({ t: 'config', cfg: { wall: '#ff0000', closed: ['pool', 'moon'], decor: [{ kind: 'planta', x: 1, z: 2 }, { kind: 'bomba', x: 0, z: 0 }] } });
-    const got = await b.next('config'); // another room gets it too
-    expect(got.cfg.wall).toBe('#ff0000');
-    expect(got.cfg.closed).toEqual(['pool']);
-    expect(got.cfg.decor.map((d) => d.kind)).toEqual(['planta']);
+    const items = [{ id: 'planta-1', kind: 'planta', x: 1, z: 2, r: 0 }, { id: 'x', kind: 'bomba', x: 0, z: 0, r: 0 }, ...Array.from({ length: 150 }, (_, i) => ({ id: `silla-${i}`, kind: 'silla', x: i / 10, z: -3, r: 0 }))];
+    a.send({ t: 'config', cfg: { items, acts: { 'pool-1': { state: 'closed', name: 'Mesa VIP' } }, lighting: { ambience: 'fiesta' } } });
+    const got = await b.next('config'); // another room gets it too (a big config fits)
+    expect(got.cfg.items?.map((d) => d.kind).slice(0, 2)).toEqual(['planta', 'silla']);
+    expect(got.cfg.items).toHaveLength(151);
+    expect(got.cfg.acts['pool-1']).toEqual({ state: 'closed', name: 'Mesa VIP' });
+    expect(got.cfg.lighting.ambience).toBe('fiesta');
     a.ws.close();
     b.ws.close();
   });

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { cleanRoom, DEFAULT_CONFIG, MAX_MSG_BYTES, MAX_PLAYERS, parseClient, parseConfig, type HallConfig, type Peer, type ServerMsg } from '../src/net/protocol.ts';
+import { cleanRoom, DEFAULT_CONFIG, MAX_CONFIG_BYTES, MAX_PLAYERS, parseClient, parseConfig, type HallConfig, type Peer, type ServerMsg } from '../src/net/protocol.ts';
 
 interface Client {
   ws: WebSocket;
@@ -79,7 +79,7 @@ export function startServer(port = 8787, configFile = process.env.CONFIG_FILE ??
   const saveConfig = () => mkdir(dirname(configFile), { recursive: true }).then(() => writeFile(configFile, JSON.stringify(config))).catch((e) => console.error('No se pudo guardar la configuración', e));
   const rooms = new Map<string, Set<Client>>();
   const server = createServer(serveStatic);
-  const wss = new WebSocketServer({ server, maxPayload: MAX_MSG_BYTES });
+  const wss = new WebSocketServer({ server, maxPayload: MAX_CONFIG_BYTES });
   server.listen(port);
   let nextId = 1;
 

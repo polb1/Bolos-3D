@@ -1,3 +1,4 @@
+import { gameOpen, type GamePlace } from '../world3d/layout';
 import { useHockeyStore } from '../games/airhockey/store';
 import { useDartsStore } from '../games/darts/store';
 import { useFoosStore } from '../games/foosball/store';
@@ -102,8 +103,8 @@ export class World {
       w.showToast(`${a.name} · en construcción, ¡muy pronto!`);
       return;
     }
-    if (useAdminStore.getState().config.closed.includes(a.place as never)) {
-      w.showToast(`${a.name} · cerrado por el administrador`);
+    if (!gameOpen(useAdminStore.getState().config, a.id, a.place as GamePlace)) {
+      w.showToast(`${a.name} · temporalmente no disponible`);
       return;
     }
     this.start(a);

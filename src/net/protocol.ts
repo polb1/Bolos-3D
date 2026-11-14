@@ -9,7 +9,9 @@ export type NetPlace = 'world' | 'bowling' | 'airhockey' | 'darts' | 'pool' | 'a
 const PLACES: NetPlace[] = ['world', 'bowling', 'airhockey', 'darts', 'pool', 'arcade', 'foosball'];
 
 export const MAX_NAME = 16;
-export const MAX_MSG_BYTES = 4096; // fits a full hall config (24 decorations)
+export const MAX_MSG_BYTES = 4096;
+/** A full hall config (up to MAX_ITEMS objects) is bigger; only admins can send one. */
+export const MAX_CONFIG_BYTES = 65536;
 export const MAX_PLAYERS = 32;
 export const OUTFIT_COUNT = 4;
 
@@ -49,49 +51,8 @@ export type ServerMsg =
   /** The hall config everyone sees (sent on joining and whenever an admin changes it). */
   | { t: 'config'; cfg: HallConfig };
 
-/** Games an admin can close. */
-export const GAME_PLACES = ['bowling', 'airhockey', 'darts', 'pool', 'arcade', 'foosball'] as const;
-export type GamePlace = (typeof GAME_PLACES)[number];
-/** Decorations an admin can put up (built by the hall, see world3d/decor.ts). */
-export const DECOR_KINDS = ['cuadro', 'bandera-es', 'bandera-il', 'foto-sanchez', 'emoji-china', 'reloj', 'espejo', 'diana', 'planta', 'estanteria', 'sillon', 'lampara'] as const;
-export type DecorKind = (typeof DECOR_KINDS)[number];
-export interface DecorItem {
-  kind: DecorKind;
-  x: number;
-  z: number;
-  /** Height (wall items) and rotation about y. */
-  y: number;
-  r: number;
-  /** Picture variant for paintings. */
-  v: number;
-}
-export interface HallConfig {
-  wall: string;
-  floor: string;
-  light: string;
-  closed: GamePlace[];
-  decor: DecorItem[];
-}
-export const MAX_DECOR = 24;
-export const DEFAULT_CONFIG: HallConfig = { wall: '#ffffff', floor: '#d8ccc0', light: '#ffcf96', closed: [], decor: [] };
-
-const hex = (v: unknown, def: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : def);
-const r2 = (v: number) => Math.round(v * 100) / 100;
-
-/** Validates a hall config from the network; anything malformed falls back to the defaults. */
-export function parseConfig(v: unknown): HallConfig {
-  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  const closed = Array.isArray(o.closed) ? GAME_PLACES.filter((g) => (o.closed as unknown[]).includes(g)) : [];
-  const decor: DecorItem[] = [];
-  for (const d of Array.isArray(o.decor) ? o.decor.slice(0, MAX_DECOR) : []) {
-    const e = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>;
-    const x = num(e.x, -16, 16);
-    const z = num(e.z, -14, 14);
-    if (!DECOR_KINDS.includes(e.kind as DecorKind) || x === null || z === null) continue;
-    decor.push({ kind: e.kind as DecorKind, x: r2(x), z: r2(z), y: r2(num(e.y, 0, 4) ?? 0), r: r2(num(e.r, -7, 7) ?? 0), v: Math.round(num(e.v, 0, 99) ?? 0) });
-  }
-  return { wall: hex(o.wall, DEFAULT_CONFIG.wall), floor: hex(o.floor, DEFAULT_CONFIG.floor), light: hex(o.light, DEFAULT_CONFIG.light), closed, decor };
-}
+export { parseConfig, DEFAULT_CONFIG, type HallConfig } from '../world3d/layout.ts';
+import { parseConfig, type HallConfig } from '../world3d/layout.ts';
 
 /** Trims, strips control characters and caps length; never empty. */
 export function cleanName(raw: unknown): string {
@@ -109,7 +70,7 @@ const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Nu
 
 /** Validates a message from a client; returns null if it is not acceptable. */
 export function parseClient(raw: string): ClientMsg | null {
-  if (raw.length > MAX_MSG_BYTES) return null;
+  if (raw.length > MAX_CONFIG_BYTES || (raw.length > MAX_MSG_BYTES && !raw.startsWith('{"t":"config"'))) return null;
   let m: Record<string, unknown>;
   try {
     m = JSON.parse(raw);
