@@ -1,0 +1,36 @@
+/* Foosball HUD: a wooden scoreboard, rod picker and touch buttons. */
+.foos-board {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: stretch; gap: 2px;
+  border-radius: 14px; overflow: hidden; box-shadow: 0 8px 24px #0009; font-family: 'Courier New', monospace; color: #f3e6d0;
+}
+.fb-team { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #2a1d14ee; }
+.fb-team span { font: 700 11px system-ui, sans-serif; letter-spacing: 0.06em; opacity: 0.85; }
+.fb-team b { font-size: 30px; line-height: 1; min-width: 26px; text-align: center; }
+.fb-team.home b { color: #ff6a52; }
+.fb-team.away b { color: #6aa0ff; }
+.fb-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 12px; background: #1a120cee; }
+.fb-mid b { font-size: 18px; color: var(--lime); }
+.fb-mid small { font: 600 10px system-ui, sans-serif; opacity: 0.7; }
+.foos-rods { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20; display: flex; gap: 6px; padding: 6px; border-radius: 14px; background: #2a1d14e6; box-shadow: 0 6px 18px #0008; }
+.foos-rods button { display: flex; flex-direction: column; align-items: center; min-width: 70px; padding: 5px 8px; border: 0; border-radius: 10px; background: #4a3626; color: #f3e6d0; font: 600 12px system-ui, sans-serif; cursor: pointer; }
+.foos-rods button small { opacity: 0.6; font-size: 10px; }
+.foos-rods button.on { background: var(--lime); color: #2a1a10; }
+.foos-rods button.auto { min-width: 54px; justify-content: center; }
+.foos-tip { position: fixed; bottom: 78px; left: 0; right: 0; text-align: center; margin: 0; font-size: 12px; color: #f3e6d0b0; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 19; }
+.foos-touch { position: fixed; right: 14px; bottom: 84px; z-index: 20; display: flex; flex-direction: column; gap: 10px; }
+.foos-touch button { width: 86px; height: 86px; border-radius: 50%; border: 0; font: 800 14px system-ui, sans-serif; color: #2a1a10; box-shadow: 0 6px 0 #0008; touch-action: none; }
+.foos-shoot { background: radial-gradient(circle at 35% 30%, #ffd88a, #e8a24a 60%, #a8681a); }
+.foos-lift { background: radial-gradient(circle at 35% 30%, #e8e0d0, #a89a84 60%, #6a5e4c); width: 64px !important; height: 64px !important; align-self: flex-end; font-size: 11px !important; }
+.foos-options { display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; }
+.foos-options small { display: block; margin-top: 4px; opacity: 0.7; font-size: 12px; text-align: center; }
+.foos-label { display: block; margin-bottom: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--lime); text-align: center; }
+.foos-range { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.foos-range span { display: flex; justify-content: space-between; }
+.foos-range input { accent-color: var(--lime); }
+.foos-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.foos-help .hockey-help li { margin-bottom: 6px; }
+@media (max-width: 600px) {
+  .fb-team span { display: none; }
+  .foos-rods button { min-width: 0; padding: 5px 6px; font-size: 11px; }
+}
+body.touch-active .foos-touch.mobile-only { display: flex; }
