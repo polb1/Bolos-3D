@@ -42,7 +42,7 @@ Vite + TypeScript + React 19 (solo la interfaz) + Zustand + Three.js imperativo 
 - El cliente del que tira es la autoridad: envía `throw` (parámetros exactos de la bola) y luego `result` (bolos, bolos en pie con posición, tambaleos). Los demás reproducen la bola y adoptan ese resultado (`applyRemoteResult`). El servidor solo reenvía y gestiona la sala.
 - Misma pista para todos: el servidor reparte una semilla al empezar.
 - Si alguien se va, se marca `away`, su partida queda como estaba y el turno pasa. Las pestañas ocultas no animan: aplican el resultado directamente.
-- Desarrollo: `npm run server` + `npm run dev` (Vite redirige `/ws` a :8787). Despliegue: publicado en https://bolos-3d.onrender.com (Render, plan gratuito, Blueprint `render.yaml`, `/health`). Creado desde la URL pública del repo sin conectar GitHub: los cambios se publican con Manual Deploy en Render (no hay auto-deploy). Pendiente: la reconexión si se cae la conexión (ahora devuelve al menú).
+- Desarrollo: `npm run server` + `npm run dev` (Vite redirige `/ws` a :8787). Despliegue: publicado en https://bolos-3d.onrender.com (Render, plan gratuito, Blueprint `render.yaml`, `/health`). GitHub conectado a Render (app instalada solo para Bolos-3D): cada push a `main` despliega solo. Pendiente: la reconexión si se cae la conexión (ahora devuelve al menú).
 
 ## Decisiones del usuario (no deshacer)
 - **Lanzamiento:**
