@@ -28,7 +28,18 @@ En producción un solo proceso sirve la web y las salas:
 npm run build && npm start   # http://localhost:8787 (puerto con PORT=...)
 ```
 
-Sirve en cualquier hosting de Node con WebSockets (Render, Railway, Fly.io, un VPS…): comando de build `npm install && npm run build` y de arranque `npm start`.
+### Publicarlo en internet (Render)
+
+El repo incluye `render.yaml`, así que Render lo configura solo:
+
+1. Entra en [render.com](https://render.com) con tu cuenta de GitHub.
+2. **New → Blueprint** y elige el repositorio `Bolos-3D`. Render lee `render.yaml` y crea el servicio `bolos-3d`.
+3. Pulsa **Apply**. La primera vez tarda unos minutos (`npm ci && npm run build`).
+4. Te da una dirección tipo `https://bolos-3d.onrender.com`: pásasela a tus amigos y creáis las salas desde ahí.
+
+Cada `git push` a `main` vuelve a desplegar solo. En el plan gratuito el servicio se duerme tras 15 minutos sin uso y tarda ~1 minuto en despertar con la primera visita; al reiniciarse, las salas y casinos abiertos se pierden (las fichas en solitario se guardan en cada navegador).
+
+También sirve cualquier otro hosting de Node 22 con WebSockets (Railway, Fly.io, un VPS…): build `npm ci && npm run build`, arranque `npm start`, el puerto llega en `PORT` y el chequeo de salud está en `/health`.
 
 - **Crear sala** da un código de 5 letras; los demás entran con **Unirme**. Hasta 16 jugadores y 2–4 equipos (2v2, 4v4, 5v5, 8v8, 3 equipos…). Al entrar se reparte a cada uno en el equipo con menos gente; cada jugador puede cambiarse.
 - El anfitrión (★) elige el número de equipos y empieza. Se tira por turnos alternando equipos (A1, B1, A2, B2…); cada jugador hace su partida de 10 frames y gana el equipo con más bolos sumados.
