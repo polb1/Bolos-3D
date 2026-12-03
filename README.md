@@ -30,6 +30,8 @@ npm run build && npm start   # http://localhost:8787 (puerto con PORT=...)
 
 ### Publicarlo en internet (Render)
 
+**Publicado en https://bolos-3d.onrender.com** (servicio `bolos-3d`, plan gratuito). Se creó como Blueprint desde la URL pública del repo, sin conectar GitHub a Render: para publicar cambios, en Render → `bolos-3d` → **Manual Deploy**, o conecta GitHub en Render para que cada `git push` se despliegue solo.
+
 El repo incluye `render.yaml`, así que Render lo configura solo:
 
 1. Entra en [render.com](https://render.com) con tu cuenta de GitHub.
