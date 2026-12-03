@@ -18,6 +18,9 @@ import {
   setTeam,
   setTeams,
 } from './rooms.mjs';
+// Shared TypeScript game logic (run with tsx): the same casino room the browser uses for solo play.
+import { CasinoRoom } from '../src/casino/online/CasinoRoom.ts';
+import { START_BALANCE } from '../src/casino/online/types.ts';
 
 const PORT = Number(process.env.PORT) || 8787;
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -51,6 +54,24 @@ const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 64 * 10
 /** @type {Map<string, ReturnType<typeof createRoom>>} */
 const rooms = new Map();
 const sockets = new Map(); // player id → socket
+/** @type {Map<string, CasinoRoom>} */
+const casinos = new Map();
+const takenCodes = () => new Set([...rooms.keys(), ...casinos.keys()]);
+
+function openCasino(code) {
+  const casino = new CasinoRoom({
+    code,
+    onChange: () => {
+      for (const id of casino.players.keys()) {
+        const ws = sockets.get(id);
+        if (ws) send(ws, { t: 'c.view', view: casino.view(id) });
+      }
+    },
+    onPrivate: (id, msg) => send(sockets.get(id), msg),
+  });
+  casinos.set(code, casino);
+  return casino;
+}
 
 function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -68,6 +89,7 @@ wss.on('connection', (ws) => {
   const id = randomUUID();
   sockets.set(id, ws);
   let room = null;
+  let casino = null;
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
 
@@ -84,6 +106,17 @@ wss.on('connection', (ws) => {
     syncRoom(r);
   };
 
+  const leaveCasino = () => {
+    if (!casino) return;
+    const c = casino;
+    casino = null;
+    c.removePlayer(id);
+    if (!c.humanCount) {
+      c.dispose();
+      for (const [code, x] of casinos) if (x === c) casinos.delete(code);
+    }
+  };
+
   ws.on('message', (raw) => {
     let m;
     try {
@@ -91,11 +124,31 @@ wss.on('connection', (ws) => {
     } catch {
       return;
     }
+    if (typeof m?.t === 'string' && m.t.startsWith('c.')) {
+      if (m.t === 'c.create') {
+        leaveCasino();
+        const code = makeCode(takenCodes());
+        casino = openCasino(code);
+        send(ws, { t: 'c.joined', you: id, code });
+        casino.addPlayer(id, cleanName(m.name), START_BALANCE);
+      } else if (m.t === 'c.join') {
+        const target = casinos.get(String(m.code ?? '').toUpperCase().trim());
+        if (!target) return send(ws, { t: 'c.error', msg: 'No existe ningún casino con ese código' });
+        if (target.humanCount >= 16) return send(ws, { t: 'c.error', msg: 'El casino está lleno' });
+        if (target === casino) return;
+        leaveCasino();
+        casino = target;
+        send(ws, { t: 'c.joined', you: id, code: String(m.code).toUpperCase().trim() });
+        casino.addPlayer(id, cleanName(m.name), START_BALANCE);
+      } else if (m.t === 'c.leave') leaveCasino();
+      else if (casino) casino.handle(id, m);
+      return;
+    }
     const isHost = room && room.hostId === id;
     switch (m.t) {
       case 'create': {
         leave();
-        const code = makeCode(new Set(rooms.keys()));
+        const code = makeCode(takenCodes());
         room = createRoom(code, { id, name: cleanName(m.name) });
         rooms.set(code, room);
         send(ws, { t: 'joined', you: id, room: publicRoom(room) });
@@ -162,6 +215,7 @@ wss.on('connection', (ws) => {
 
   ws.on('close', () => {
     leave();
+    leaveCasino();
     sockets.delete(id);
   });
 });

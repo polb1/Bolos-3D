@@ -1,165 +1,121 @@
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { audio } from '../../audio/AudioEngine';
-import {
-  canDouble,
-  canSplit,
-  deal,
-  double,
-  handValue,
-  hit,
-  newShoe,
-  outcome,
-  returned,
-  split,
-  stand,
-  type Card,
-  type Outcome,
-  type Table,
-} from '../blackjack';
-import { fmt, useCasinoStore } from '../useCasinoStore';
-import { ChipPicker, winSound } from './Casino';
+import { handValue, type Outcome } from '../blackjack';
+import { fmt, useCasinoStore, useMe } from '../useCasinoStore';
+import { ChipPicker, Countdown, useNames, winSound } from './Casino';
+import { PixelCard } from './PixelCard';
 
-const LABEL: Record<Outcome, string> = { blackjack: '¡BLACKJACK!', gana: 'Ganas', empate: 'Empate', pierde: 'Pierdes' };
-
-function CardView({ card, hidden, i }: { card: Card; hidden?: boolean; i: number }) {
-  const red = card.suit === '♥' || card.suit === '♦';
-  return (
-    <div className={'bj-card' + (hidden ? ' back' : '') + (red ? ' red' : '')} style={{ animationDelay: `${i * 0.12}s` }}>
-      {!hidden && (
-        <>
-          <span className="bj-corner">
-            {card.rank}
-            <br />
-            {card.suit}
-          </span>
-          <span className="bj-pip">{card.suit}</span>
-        </>
-      )}
-    </div>
-  );
-}
+const LABEL: Record<Outcome, string> = { blackjack: '¡BLACKJACK!', gana: 'GANA', empate: 'EMPATE', pierde: 'PIERDE' };
 
 export function Blackjack() {
-  const shoe = useRef(newShoe());
+  const table = useCasinoStore((s) => s.view!.blackjack);
+  const you = useCasinoStore((s) => s.view!.you);
+  const send = useCasinoStore((s) => s.send);
+  const me = useMe();
+  const name = useNames();
   const [chip, setChip] = useState(100);
-  const [stake, setStake] = useState(0);
-  const [table, setTable] = useState<Table | null>(null);
-  const [, force] = useState(0);
-  const credits = useCasinoStore((s) => s.credits);
-  const { bet: takeBet, pay } = useCasinoStore.getState();
 
-  const playing = table?.phase === 'jugando';
-  const finished = table?.phase === 'fin';
+  const seatIdx = table.seats.findIndex((s) => s.id === you);
+  const seat = table.seats[seatIdx];
+  const myTurn = table.phase === 'jugando' && table.turn?.seat === seatIdx;
+  const hand = myTurn ? seat.hands[table.turn!.hand] : null;
+  const canDouble = !!hand && hand.cards.length === 2 && !!me && me.balance >= hand.bet;
+  const val = (r: string) => (['10', 'J', 'Q', 'K'].includes(r) ? '10' : r);
+  const canSplit = !!hand && seat.hands.length === 1 && hand.cards.length === 2 && val(hand.cards[0].rank) === val(hand.cards[1].rank) && !!me && me.balance >= hand.bet;
+  const betting = table.phase === 'apuestas' || table.phase === 'fin';
+  const ready = table.ready.includes(you);
 
-  const settleRound = (t: Table) => {
-    const total = t.hands.reduce((s, h) => s + returned(h, t.dealer), 0);
-    const staked = t.hands.reduce((s, h) => s + h.bet, 0);
-    pay(total, staked);
-    winSound(total - staked, staked);
-  };
+  useEffect(() => {
+    if (table.phase === 'fin' && seat) winSound(seat.win, seat.hands.reduce((s, h) => s + h.bet, 0));
+  }, [table.phase]);
 
-  const act = (fn: (t: Table) => void) => {
-    if (!table) return;
-    audio.ui();
-    fn(table);
-    shoe.current = table.shoe;
-    if (table.phase === 'fin') settleRound(table);
-    force((x) => x + 1);
-  };
-
-  const start = () => {
-    if (stake <= 0 || !takeBet(stake)) return;
-    audio.ui();
-    const t = deal(shoe.current, stake);
-    shoe.current = t.shoe;
-    setTable(t);
-    if (t.phase === 'fin') settleRound(t);
-  };
-
-  const addChip = () => {
-    if (playing) return;
-    if (finished) setTable(null);
-    if (stake + chip <= credits) {
-      audio.ui();
-      setStake(stake + chip);
-    }
-  };
-
-  const dealerShown = table ? (finished ? table.dealer : [table.dealer[0]]) : [];
+  const dealerKnown = table.dealer.filter((c): c is NonNullable<typeof c> => c !== null);
+  const act = (action: 'hit' | 'stand' | 'double' | 'split') => (audio.ui(), send({ t: 'c.bact', action }));
 
   return (
     <div className="bj">
       <div className="bj-felt">
         <div className="bj-row">
           <div className="bj-label">
-            Crupier {table && <b>{handValue(dealerShown).total}</b>}
+            CRUPIER {table.dealer.length > 0 && <b>{handValue(dealerKnown).total}</b>}
           </div>
           <div className="bj-cards">
-            {table?.dealer.map((c, i) => <CardView key={i} card={c} i={i} hidden={!finished && i === 1} />)}
+            {table.dealer.map((c, i) => (
+              <PixelCard key={i} card={c} i={i} />
+            ))}
           </div>
         </div>
         <p className="bj-rules">BLACKJACK PAGA 3:2 · EL CRUPIER SE PLANTA EN 17</p>
-        <div className="bj-hands">
-          {table?.hands.map((h, i) => {
-            const res = finished ? outcome(h, table.dealer) : null;
-            return (
-              <div key={i} className={'bj-row' + (playing && table.active === i && table.hands.length > 1 ? ' active' : '')}>
-                <div className="bj-cards">
-                  {h.cards.map((c, j) => (
-                    <CardView key={j} card={c} i={j} />
-                  ))}
-                </div>
-                <div className="bj-label">
-                  Tú <b>{handValue(h.cards).total}</b> · {fmt(h.bet)}
-                  {res && <em className={'bj-res ' + res}>{LABEL[res]}</em>}
-                </div>
+        <div className="bj-seats">
+          {table.seats.map((s, si) => (
+            <div key={s.id} className={'bj-seat' + (s.id === you ? ' me' : '')}>
+              <div className="bj-seat-name">
+                {name(s.id).toUpperCase()} · {fmt(s.bet)}
+                {table.ready.includes(s.id) && table.phase === 'apuestas' ? ' ✔' : ''}
               </div>
-            );
-          })}
-          {!table && (
-            <button className="bj-spot" onClick={addChip} aria-label="Añadir ficha a la apuesta">
-              {stake > 0 ? fmt(stake) : 'Toca para apostar'}
-            </button>
-          )}
+              {s.hands.map((h, hi) => {
+                const active = table.phase === 'jugando' && table.turn?.seat === si && table.turn?.hand === hi;
+                const res = s.results[hi];
+                return (
+                  <div key={hi} className={'bj-row' + (active ? ' active' : '')}>
+                    <div className="bj-cards">
+                      {h.cards.map((c, j) => (
+                        <PixelCard key={j} card={c} i={j} small={table.seats.length > 2} />
+                      ))}
+                    </div>
+                    <div className="bj-label">
+                      <b>{handValue(h.cards).total}</b>
+                      {h.split || s.hands.length > 1 ? ` · ${fmt(h.bet)}` : ''}
+                      {res && <em className={'bj-res ' + res}>{LABEL[res]}</em>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+          {!table.seats.length && <div className="bj-empty">ELIGE FICHA Y APUESTA PARA SENTARTE</div>}
         </div>
       </div>
 
-      {playing ? (
+      {myTurn ? (
         <div className="cas-actions">
-          <button className="btn" onClick={() => act(hit)}>
-            Pedir
+          <Countdown deadline={table.deadline} label="TU TURNO" />
+          <button className="pxbtn" onClick={() => act('hit')}>
+            PEDIR
           </button>
-          <button className="btn primary" onClick={() => act(stand)}>
-            Plantarse
+          <button className="pxbtn primary" onClick={() => act('stand')}>
+            PLANTARSE
           </button>
-          <button
-            className="btn"
-            disabled={!canDouble(table) || table.hands[table.active].bet > credits}
-            onClick={() => takeBet(table.hands[table.active].bet) && act(double)}
-          >
-            Doblar
+          <button className="pxbtn" disabled={!canDouble} onClick={() => act('double')}>
+            DOBLAR
           </button>
-          <button className="btn" disabled={!canSplit(table) || table.hands[0].bet > credits} onClick={() => takeBet(table.hands[0].bet) && act(split)}>
-            Dividir
+          <button className="pxbtn" disabled={!canSplit} onClick={() => act('split')}>
+            DIVIDIR
           </button>
         </div>
+      ) : table.phase === 'jugando' ? (
+        <p className="cas-note">
+          {table.turn ? `TURNO DE ${name(table.seats[table.turn.seat]?.id ?? '').toUpperCase()}` : ''} <Countdown deadline={table.deadline} label="·" />
+        </p>
       ) : (
         <>
-          <ChipPicker value={chip} onChange={setChip} />
+          <ChipPicker value={chip} onChange={setChip} disabled={!betting} />
           <div className="cas-actions">
-            <span className="cas-stake">Apuesta: {fmt(stake)}</span>
-            <button className="btn small" disabled={stake + chip > credits} onClick={addChip}>
+            <span className="cas-stake">APUESTA {fmt(table.phase === 'apuestas' ? seat?.bet ?? 0 : 0)}</span>
+            {table.phase === 'apuestas' && <Countdown deadline={table.deadline} label="REPARTE EN" />}
+            <button className="pxbtn small" disabled={!me || chip > me.balance || (!seat && table.seats.length >= 5 && table.phase === 'apuestas')} onClick={() => (audio.ui(), send({ t: 'c.bbet', amount: chip }))}>
               + {fmt(chip)}
             </button>
-            <button className="btn ghost small" disabled={!stake} onClick={() => (setTable(null), setStake(0))}>
-              Borrar
+            <button className="pxbtn ghost small" disabled={table.phase !== 'apuestas' || !seat} onClick={() => send({ t: 'c.bclear' })}>
+              BORRAR
             </button>
-            <button className="btn primary" disabled={!stake || stake > credits} onClick={start}>
-              {finished ? 'Otra mano' : 'Repartir'}
+            <button className="pxbtn primary" disabled={table.phase !== 'apuestas' || !seat || ready} onClick={() => (audio.ui(), send({ t: 'c.bready' }))}>
+              {ready ? 'ESPERANDO…' : 'REPARTIR'}
             </button>
           </div>
         </>
       )}
+      <p className="cas-note">HASTA 5 ASIENTOS · REPARTE CUANDO TODOS PULSAN REPARTIR O AL ACABAR LA CUENTA</p>
     </div>
   );
 }

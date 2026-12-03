@@ -30,9 +30,12 @@ Vite + TypeScript + React 19 (solo la interfaz) + Zustand + Three.js imperativo 
 - `net/`: `NetClient.ts` (WebSocket a `/ws`), `online.ts` (mensajes del servidor → store y `Game`), `protocol.ts` (tipos de mensajes).
 - `server/`: `index.mjs` (sirve `dist/` y las salas por WebSocket; `npm start`), `rooms.mjs` (lógica pura de salas y equipos, con tests).
 
-## Casino (sala aparte)
-- Menú → Casino (`screen: 'casino'`; el bucle 3D no dibuja mientras está abierto). Fichas de juego sin valor real, sin dinero real en ningún caso: 10.000 al empezar y recarga gratis ilimitada (`useCasinoStore`, guardado en `localStorage` como `bowl.casino`).
-- `src/casino/`: `roulette.ts` (europea), `blackjack.ts` (6 barajas, S17, BJ 3:2, doblar, dividir una vez), `horses.ts` (cuotas con ~8 % de margen, ganador sorteado y carrera animada que lo respeta), `slots.ts` (3 máquinas; `rtp()` calcula el retorno exacto, 95,7–96,5 %), `rng.ts` (crypto). Tests en `casino.test.ts`.
+## Casino (sala aparte, pixel art)
+- Menú → Casino (`screen: 'casino'`; el bucle 3D no dibuja mientras está abierto). Solo fichas de simulación, nunca dinero real; recarga gratis ilimitada.
+- **Arquitectura clave:** `src/casino/online/CasinoRoom.ts` contiene TODAS las mesas (ruleta, blackjack multi-asiento, carreras, póker con bots, tragaperras): saldos, apuestas, temporizadores (`TIMING`), azar y pagos. El servidor crea una por casino online (mensajes `c.*` en `server/index.mjs`); en solitario el navegador ejecuta la misma clase (`useCasinoStore.startLocal`). La UI solo lee `view` (vista por jugador, con la información oculta ya filtrada) y llama a `send(acción)`.
+- Lógica pura con tests: `roulette.ts`, `blackjack.ts`, `horses.ts`, `slots.ts` (`rtp()` exacto), `poker.ts` (Hold'em sin límite, evaluador 7 cartas, botes paralelos, `botAction`). Tests en `casino.test.ts`, `poker.test.ts`, `online/CasinoRoom.test.ts` (reloj simulado).
+- Pixel art: `ui/pixel.tsx` (sprites como mapas de caracteres + paleta, `<Px>`), `ui/PixelCard.tsx`, `ui/casino.css` (Press Start 2P vía `@fontsource/press-start-2p`). La rueda de la ruleta se dibuja píxel a píxel en un canvas de 112 px escalado.
+- El servidor se ejecuta con `tsx` para importar esa lógica TypeScript compartida.
 
 ## Salas online por equipos
 - Hasta 16 jugadores, 2–4 equipos, código de 5 letras. Orden de tiro A1, B1, A2, B2…; cada jugador juega su partida y gana el equipo con más bolos sumados.
@@ -50,12 +53,13 @@ Vite + TypeScript + React 19 (solo la interfaz) + Zustand + Three.js imperativo 
 - **Fuera de alcance:** tienda y torneos de la referencia. (El modo online sí se añadió, como salas por equipos.)
 
 ## Comandos
-`npm install` · `npm run dev` (http://localhost:5173) · `npm run server` (salas, :8787) · `npm test` (63 tests) · `npm run build` · `npm start` (producción: web + salas)
+`npm install` · `npm run dev` (http://localhost:5173) · `npm run server` (salas, :8787) · `npm test` (85 tests) · `npm run build` · `npm start` (producción: web + salas)
 
 ## Pruebas en navegador
 El navegador integrado de la app no tenía WebGL; se probó con Chrome headless + SwiftShader (`--use-angle=swiftshader --enable-unsafe-swiftshader`) y puppeteer-core. En headless los eventos del ratón llegan espaciados y la velocidad del gesto sale falsa. Para medirla bien, envía los eventos por CDP con `Input.dispatchMouseEvent` y un `timestamp` explícito.
 
 ## Pendiente / sin verificar
+- Casino online: probado con 2 navegadores (ruleta y carreras con el mismo resultado, blackjack de 2 asientos, póker con un bot y cartas ocultas, tragaperras con premios en el chat). Sin probar con muchos jugadores ni en un servidor alojado.
 - Salas online: probadas con 4 navegadores en 2v2 (turnos, resultados idénticos, clip de la tele, abandono), no con más jugadores ni en un servidor alojado.
 - Probar con GPU real: sensación del arrastre, velocidad de un gesto rápido, sonido.
 - Clip de la tele en móvil.

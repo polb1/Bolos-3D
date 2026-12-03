@@ -1,118 +1,121 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { audio } from '../../audio/AudioEngine';
-import { newRace, pickWinner, raceCurves } from '../horses';
-import { fmt, useCasinoStore } from '../useCasinoStore';
-import { ChipPicker, winSound } from './Casino';
-
-const RACE_MS = 7000;
+import { raceCurves } from '../horses';
+import { TIMING } from '../online/types';
+import { seeded } from '../rng';
+import { fmt, serverNow, useCasinoStore, useMe } from '../useCasinoStore';
+import { ChipPicker, Countdown, useNames, winSound } from './Casino';
+import { Px } from './pixel';
 
 export function Horses() {
-  const [race, setRace] = useState(() => newRace());
+  const table = useCasinoStore((s) => s.view!.caballos);
+  const you = useCasinoStore((s) => s.view!.you);
+  const send = useCasinoStore((s) => s.send);
+  const me = useMe();
+  const name = useNames();
   const [chip, setChip] = useState(100);
-  const [stakes, setStakes] = useState<number[]>(() => Array(6).fill(0));
-  const [pos, setPos] = useState<number[]>(() => Array(6).fill(0));
-  const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<{ winner: number; win: number; stake: number } | null>(null);
-  const credits = useCasinoStore((s) => s.credits);
-  const { bet: takeBet, pay } = useCasinoStore.getState();
-  const raf = useRef(0);
-  const total = stakes.reduce((a, b) => a + b, 0);
+  const [k, setK] = useState(0);
+  const [frame, setFrame] = useState(0);
 
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const racing = table.phase === 'carrera';
+  const finished = table.phase === 'resultado';
+  const mine = table.bets.find((b) => b.id === you)?.stakes ?? [];
+  const total = mine.reduce((a, b) => a + b, 0);
+  const ready = table.ready.includes(you);
+
+  // Same seed and winner for everyone → the same race on every screen.
+  const curves = useMemo(
+    () => (table.seed !== null && table.winner !== null ? raceCurves(table.horses.length, table.winner, seeded(table.seed)) : null),
+    [table.seed, table.winner, table.horses.length],
+  );
+
+  useEffect(() => {
+    if (!racing || table.startAt === null) {
+      setK(finished ? 1 : 0);
+      return;
+    }
+    audio.release();
+    let raf = 0;
+    const loop = () => {
+      const p = Math.min(1, (serverNow() - table.startAt!) / TIMING.race);
+      setK(p);
+      setFrame(Math.floor(performance.now() / 140) % 2);
+      if (p < 1) raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [racing, finished, table.startAt]);
+
+  const myLast = table.last.find((p) => p.id === you);
+  useEffect(() => {
+    if (finished && myLast) winSound(myLast.win, myLast.stake);
+  }, [finished]);
+
+  const pos = table.horses.map((_, i) => (curves ? curves[i](k) : 0));
+  const order = pos.map((p, i) => [p, i] as const).sort((a, b) => b[0] - a[0]).map(([, i]) => i);
+  const betting = table.phase === 'apuestas';
 
   const add = (i: number) => {
-    if (running || result || total + chip > credits) return;
+    if (!betting || !me || chip > me.balance) return;
     audio.ui();
-    setStakes((s) => s.map((v, j) => (j === i ? v + chip : v)));
+    send({ t: 'c.hbet', horse: i, amount: chip });
   };
-
-  const go = () => {
-    if (!total || running || !takeBet(total)) return;
-    const winner = pickWinner(race.chances);
-    const curves = raceCurves(race.horses.length, winner);
-    const t0 = performance.now();
-    setRunning(true);
-    audio.release();
-    const frame = (now: number) => {
-      const k = Math.min(1, (now - t0) / RACE_MS);
-      setPos(curves.map((f) => f(k)));
-      if (k < 1) raf.current = requestAnimationFrame(frame);
-      else {
-        const win = stakes[winner] * race.horses[winner].odds;
-        pay(win, total);
-        winSound(win, total);
-        setResult({ winner, win, stake: total });
-        setRunning(false);
-      }
-    };
-    raf.current = requestAnimationFrame(frame);
-  };
-
-  const next = () => {
-    setRace(newRace());
-    setStakes(Array(6).fill(0));
-    setPos(Array(6).fill(0));
-    setResult(null);
-  };
-
-  const order = pos.map((p, i) => [p, i] as const).sort((a, b) => b[0] - a[0]).map(([, i]) => i);
 
   return (
     <div className="hr">
       <div className="hr-track">
         <i className="hr-finish" />
-        {race.horses.map((h, i) => (
-          <div key={h.name} className="hr-lane">
+        {table.horses.map((h, i) => (
+          <div key={h.name + i} className="hr-lane">
             <span className="hr-num" style={{ background: h.color }}>
               {i + 1}
             </span>
-            <span className={'hr-horse' + (running ? ' run' : '')} style={{ left: `calc(${pos[i]} * (100% - 84px) + 30px)` }}>
-              🏇
+            <span className="hr-horse" style={{ left: `calc(${pos[i]} * (100% - 104px) + 34px)` }}>
+              <Px name={racing && frame ? 'caballo2' : 'caballo1'} scale={3} swap={{ j: h.color }} />
             </span>
           </div>
         ))}
       </div>
 
-      {result && (
-        <div className={'cas-result' + (result.win > 0 ? ' win' : '')}>
-          🏆 Gana <b style={{ color: race.horses[result.winner].color }}>{race.horses[result.winner].name}</b>
-          {result.win > 0 ? ` · ¡cobras ${fmt(result.win)}!` : ' · tu caballo no llegó'}
+      {finished && table.winner !== null && (
+        <div className={'cas-result' + (myLast && myLast.win > 0 ? ' win' : '')}>
+          GANA <b style={{ color: table.horses[table.winner].color }}>{table.horses[table.winner].name.toUpperCase()}</b>
+          {myLast ? (myLast.win > 0 ? ` · ¡COBRAS ${fmt(myLast.win)}!` : ' · TU CABALLO NO LLEGÓ') : ''}
         </div>
       )}
 
       <div className="hr-board">
-        {race.horses.map((h, i) => (
-          <button key={h.name} className={'hr-row' + (stakes[i] ? ' on' : '')} onClick={() => add(i)} disabled={running || !!result}>
-            <span className="hr-num" style={{ background: h.color }}>
-              {i + 1}
-            </span>
-            <span className="hr-name">{h.name}</span>
-            {running && <span className="hr-place">{order.indexOf(i) + 1}º</span>}
-            <span className="hr-odds">{h.odds.toFixed(1)}</span>
-            <span className="hr-stake">{stakes[i] ? fmt(stakes[i]) : '—'}</span>
-          </button>
-        ))}
+        {table.horses.map((h, i) => {
+          const others = table.bets.filter((b) => b.id !== you && b.stakes[i] > 0);
+          return (
+            <button key={h.name + i} className={'hr-row' + (mine[i] ? ' on' : '')} onClick={() => add(i)} disabled={!betting}>
+              <span className="hr-num" style={{ background: h.color }}>
+                {i + 1}
+              </span>
+              <span className="hr-name">
+                {h.name.toUpperCase()}
+                {others.length > 0 && <small>{others.map((b) => name(b.id)).join(', ')}</small>}
+              </span>
+              {racing && <span className="hr-place">{order.indexOf(i) + 1}º</span>}
+              <span className="hr-odds">{h.odds.toFixed(1)}</span>
+              <span className="hr-stake">{mine[i] ? fmt(mine[i]) : '—'}</span>
+            </button>
+          );
+        })}
       </div>
 
-      <ChipPicker value={chip} onChange={setChip} disabled={running || !!result} />
+      <ChipPicker value={chip} onChange={setChip} disabled={!betting} />
       <div className="cas-actions">
-        <span className="cas-stake">Apuesta: {fmt(total)}</span>
-        {result ? (
-          <button className="btn primary" onClick={next}>
-            Nueva carrera
-          </button>
-        ) : (
-          <>
-            <button className="btn ghost small" disabled={running || !total} onClick={() => setStakes(Array(6).fill(0))}>
-              Borrar
-            </button>
-            <button className="btn primary" disabled={running || !total} onClick={go}>
-              {running ? '¡En carrera!' : '¡Salida!'}
-            </button>
-          </>
-        )}
+        <span className="cas-stake">APUESTA {fmt(total)}</span>
+        <Countdown deadline={table.deadline} label="SALIDA EN" />
+        <button className="pxbtn ghost small" disabled={!betting || !total} onClick={() => send({ t: 'c.hclear' })}>
+          BORRAR
+        </button>
+        <button className="pxbtn primary" disabled={!betting || !total || ready} onClick={() => (audio.ui(), send({ t: 'c.hready' }))}>
+          {racing ? '¡EN CARRERA!' : finished ? 'NUEVA CARRERA…' : ready ? 'ESPERANDO…' : '¡SALIDA!'}
+        </button>
       </div>
-      <p className="cas-note">Toca un caballo para apostarle la ficha elegida · cuota decimal: cobras apuesta × cuota</p>
+      <p className="cas-note">TOCA UN CABALLO PARA APOSTAR · COBRAS APUESTA × CUOTA · SALE CUANDO TODOS ESTÁN LISTOS</p>
     </div>
   );
 }

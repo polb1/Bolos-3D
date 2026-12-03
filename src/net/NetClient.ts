@@ -1,6 +1,7 @@
+import type { CasinoClientMessage, CasinoServerMessage } from '../casino/online/types';
 import type { ClientMessage, ServerMessage } from './protocol';
 
-type Handler = (m: ServerMessage) => void;
+type Handler = (m: ServerMessage | CasinoServerMessage) => void;
 
 /** Thin WebSocket wrapper for the room server (same host, path /ws). */
 export class NetClient {
@@ -38,7 +39,7 @@ export class NetClient {
     });
   }
 
-  send(m: ClientMessage) {
+  send(m: ClientMessage | CasinoClientMessage) {
     if (this.connected) this.ws!.send(JSON.stringify(m));
   }
 

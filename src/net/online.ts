@@ -4,7 +4,9 @@ import { net } from './NetClient';
 import type { ServerMessage } from './protocol';
 
 /** Routes server messages to the store (lobby) and the game (turns). */
-function handle(m: ServerMessage) {
+function handle(raw: ServerMessage | { t: string }) {
+  if (raw.t.startsWith('c.')) return; // casino messages are handled by the casino store
+  const m = raw as ServerMessage;
   const st = useGameStore.getState();
   switch (m.t) {
     case 'joined':

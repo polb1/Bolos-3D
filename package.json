@@ -7,15 +7,17 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "server": "node server/index.mjs",
-    "start": "node server/index.mjs",
+    "server": "tsx server/index.mjs",
+    "start": "tsx server/index.mjs",
     "test": "vitest run"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.14.0",
+    "@fontsource/press-start-2p": "^5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.170.0",
+    "tsx": "^4.23.15",
     "ws": "^8.23.1",
     "zustand": "^5.0.16"
   },

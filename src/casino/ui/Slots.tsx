@@ -1,99 +1,117 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../../audio/AudioEngine';
-import { MACHINES, randomGlyph, spinMachine, totalBet, type Machine, type SpinResult } from '../slots';
-import { fmt, useCasinoStore } from '../useCasinoStore';
+import { weighted } from '../rng';
+import { MACHINES, totalBet, type Machine } from '../slots';
+import { fmt, useCasinoStore, useMe } from '../useCasinoStore';
 import { winSound } from './Casino';
+import { hasSprite, Px } from './pixel';
 
 const LINE_BETS = [1, 5, 10, 50, 100, 500];
-const REEL_MS = 900; // first reel stops after this, the rest follow
-const REEL_GAP = 260;
+const REEL_MS = 700; // the first reel stops this long after the result arrives
+const REEL_GAP = 240;
 
-const glyphOf = (m: Machine, id: string) => m.symbols.find((s) => s.id === id)!.glyph;
+const randomId = (m: Machine) => m.symbols[weighted(m.symbols.map((s) => s.weight), Math.random)].id;
+const randomGrid = (m: Machine) => Array.from({ length: m.reels }, () => Array.from({ length: m.rows }, () => randomId(m)));
+
+function Symbol({ id, m }: { id: string; m: Machine }) {
+  return hasSprite(id) ? <Px name={id} scale={m.reels > 3 ? 4 : 5} title={id} /> : <span>{m.symbols.find((s) => s.id === id)?.glyph}</span>;
+}
 
 export function Slots() {
+  const send = useCasinoStore((s) => s.send);
+  const outcome = useCasinoStore((s) => s.slot);
+  const me = useMe();
   const [mid, setMid] = useState(MACHINES[0].id);
   const m = MACHINES.find((x) => x.id === mid)!;
   const [lineBet, setLineBet] = useState(10);
-  const [shown, setShown] = useState<string[][]>(() => Array.from({ length: m.reels }, () => Array.from({ length: m.rows }, () => randomGlyph(m))));
-  const [spinningReels, setSpinningReels] = useState(0);
-  const [res, setRes] = useState<SpinResult | null>(null);
-  const credits = useCasinoStore((s) => s.credits);
-  const { bet: takeBet, pay } = useCasinoStore.getState();
+  const [grid, setGrid] = useState(() => randomGrid(m));
+  const [spinning, setSpinning] = useState(0); // reels still turning
+  const [shown, setShown] = useState<typeof outcome>(null);
+  const waiting = useRef<number | null>(null);
   const timers = useRef<number[]>([]);
   const bet = totalBet(m, lineBet);
-  const busy = spinningReels > 0;
+  const busy = spinning > 0 || waiting.current !== null;
 
-  useEffect(() => () => timers.current.forEach(clearInterval), []);
+  useEffect(() => () => timers.current.forEach((t) => clearInterval(t)), []);
 
-  const pickMachine = (id: string) => {
+  // The room's result arrived: stop the reels on it, left to right.
+  useEffect(() => {
+    if (!outcome || waiting.current === null || outcome.id <= waiting.current || outcome.machine !== m.id) return;
+    waiting.current = null;
+    for (let r = 0; r < m.reels; r++) {
+      timers.current.push(
+        window.setTimeout(() => {
+          clearInterval(timers.current[r]);
+          audio.impact('ball-wall', 200);
+          setGrid((g) => g.map((col, i) => (i === r ? outcome.result.grid[r] : col)));
+          setSpinning((n) => n - 1);
+          if (r === m.reels - 1) {
+            setShown(outcome);
+            winSound(outcome.result.total, outcome.bet);
+          }
+        }, REEL_MS + r * REEL_GAP),
+      );
+    }
+  }, [outcome, m]);
+
+  const pick = (id: string) => {
     if (busy) return;
     const next = MACHINES.find((x) => x.id === id)!;
     setMid(id);
-    setRes(null);
-    setShown(Array.from({ length: next.reels }, () => Array.from({ length: next.rows }, () => randomGlyph(next))));
+    setShown(null);
+    setGrid(randomGrid(next));
   };
 
   const go = () => {
-    if (busy || !takeBet(bet)) return;
-    const result = spinMachine(m, lineBet);
-    setRes(null);
-    setSpinningReels(m.reels);
+    if (busy || !me || bet > me.balance) return;
+    timers.current.forEach((t) => clearInterval(t));
+    timers.current = [];
+    setShown(null);
+    setSpinning(m.reels);
     audio.release();
-    // Each reel blurs through random symbols, then stops on the result, left to right.
+    waiting.current = outcome?.id ?? 0;
     for (let r = 0; r < m.reels; r++) {
-      const blur = window.setInterval(() => {
-        setShown((g) => g.map((col, i) => (i === r ? col.map(() => randomGlyph(m)) : col)));
-      }, 70);
-      timers.current.push(blur);
-      window.setTimeout(() => {
-        clearInterval(blur);
-        audio.impact('ball-wall', 200);
-        setShown((g) => g.map((col, i) => (i === r ? result.grid[r].map((id) => glyphOf(m, id)) : col)));
-        setSpinningReels((n) => n - 1);
-        if (r === m.reels - 1) {
-          setRes(result);
-          pay(result.total, bet);
-          winSound(result.total, bet);
-        }
-      }, REEL_MS + r * REEL_GAP);
+      timers.current[r] = window.setInterval(() => setGrid((g) => g.map((col, i) => (i === r ? col.map(() => randomId(m)) : col))), 80);
     }
+    send({ t: 'c.slot', machine: m.id, lineBet });
   };
 
-  // Cells that belong to a winning line glow.
+  const res = shown?.machine === m.id ? shown.result : null;
   const lit = new Set<string>();
   res?.wins.forEach((w) => m.lines[w.line].slice(0, w.count).forEach((row, reel) => lit.add(`${reel}-${row}`)));
 
   return (
     <div className="sl" style={{ ['--accent' as string]: m.accent }}>
-      <div className="setup-tabs sl-tabs" role="tablist">
+      <div className="pxtabs" role="tablist">
         {MACHINES.map((x) => (
-          <button key={x.id} role="tab" aria-selected={x.id === mid} className={'setup-tab' + (x.id === mid ? ' active' : '')} onClick={() => pickMachine(x.id)}>
-            {x.name}
+          <button key={x.id} role="tab" aria-selected={x.id === mid} className={'pxtab' + (x.id === mid ? ' on' : '')} onClick={() => pick(x.id)}>
+            {x.name.toUpperCase()}
           </button>
         ))}
       </div>
-      <p className="cas-note">{m.tagline}</p>
+      <p className="cas-note">{m.tagline.toUpperCase()}</p>
 
       <div className="sl-machine">
+        <div className="sl-lights" aria-hidden />
         <div className="sl-reels" style={{ gridTemplateColumns: `repeat(${m.reels}, 1fr)` }}>
-          {shown.map((col, r) => (
-            <div key={r} className={'sl-reel' + (busy && r >= m.reels - spinningReels ? ' blur' : '')}>
-              {col.map((g, row) => (
+          {grid.map((col, r) => (
+            <div key={r} className={'sl-reel' + (spinning && r >= m.reels - spinning ? ' blur' : '')}>
+              {col.map((id, row) => (
                 <span key={row} className={'sl-cell' + (lit.has(`${r}-${row}`) ? ' lit' : '')}>
-                  {g}
+                  <Symbol id={id} m={m} />
                 </span>
               ))}
             </div>
           ))}
         </div>
         <div className={'sl-win' + (res && res.total > 0 ? ' on' : '')}>
-          {res ? (res.total > 0 ? `¡PREMIO ${fmt(res.total)}!` : 'Sin premio') : `${m.lines.length} ${m.lines.length === 1 ? 'línea' : 'líneas'}`}
+          {res ? (res.total > 0 ? `PREMIO ${fmt(res.total)}` : 'SIN PREMIO') : `${m.lines.length} ${m.lines.length === 1 ? 'LÍNEA' : 'LÍNEAS'}`}
         </div>
       </div>
 
       <div className="cas-chips" role="radiogroup" aria-label="Apuesta por línea">
         {LINE_BETS.map((b) => (
-          <button key={b} role="radio" aria-checked={lineBet === b} disabled={busy} className={'cas-chip' + (lineBet === b ? ' on' : '')} onClick={() => setLineBet(b)}>
+          <button key={b} role="radio" aria-checked={lineBet === b} disabled={busy} className={'pxchip' + (lineBet === b ? ' on' : '')} style={{ ['--c' as string]: m.accent }} onClick={() => setLineBet(b)}>
             {b}
           </button>
         ))}
@@ -102,17 +120,17 @@ export function Slots() {
         <span className="cas-stake">
           {fmt(lineBet)} × {m.lines.length} = {fmt(bet)}
         </span>
-        <button className="btn primary xl" disabled={busy || bet > credits} onClick={go}>
+        <button className="pxbtn primary xl" disabled={busy || !me || bet > me.balance} onClick={go}>
           {busy ? '…' : 'GIRAR'}
         </button>
       </div>
 
       <details className="sl-pay">
-        <summary>Tabla de premios (× apuesta por línea)</summary>
+        <summary>TABLA DE PREMIOS (× APUESTA POR LÍNEA)</summary>
         <div className="sl-pay-grid">
           {m.symbols.map((s) => (
             <div key={s.id}>
-              <span>{s.glyph}</span>
+              <Symbol id={s.id} m={{ ...m, reels: 5 }} />
               {Object.entries(s.pays)
                 .map(([k, v]) => `${k}× ${v}`)
                 .join(' · ')}

@@ -37,14 +37,19 @@ Sirve en cualquier hosting de Node con WebSockets (Render, Railway, Fly.io, un V
 
 ## Casino
 
-Sala aparte (menú → **🎰 Casino**) con **fichas de juego sin valor real**: empiezas con 10.000 y **+ Recargar** suma 10.000 gratis siempre que quieras.
+Sala aparte (menú → **🎰 Casino**), en **pixel art** (fuente Press Start 2P y sprites dibujados píxel a píxel), con **fichas de simulación sin valor real**: 10.000 al empezar y **+ RECARGAR** suma 10.000 gratis siempre que quieras.
 
-- **Ruleta europea** (un solo cero): plenos 35:1, docenas y columnas 2:1, color/par/mitad 1:1. Rueda animada, historial y botón Repetir.
-- **Blackjack**: 6 barajas, el crupier se planta en todos los 17, blackjack 3:2, doblar con dos cartas y dividir una vez.
-- **Carreras de caballos**: seis caballos con cuotas decimales (margen de la casa ~8 %); el ganador se sortea según sus probabilidades y la carrera se anima en consecuencia.
-- **Tragaperras**: *Frutas Clásicas* (3 rodillos, 1 línea), *Diamantes* (3×3, 5 líneas) y *Lima Neón* (5×3, 10 líneas). Retorno teórico calculado de forma exacta: 95,7–96,5 %.
+- **Póker Texas Hold'em** sin límite, 2–8 jugadores, ciegas 10/20, botes paralelos en los all-in. Puedes añadir **bots** para completar la mesa.
+- **Ruleta europea**: plenos 35:1, docenas y columnas 2:1, colores/par/mitades 1:1.
+- **Blackjack**: hasta 5 asientos contra el crupier, 6 barajas, se planta en 17, blackjack 3:2, doblar y dividir.
+- **Carreras de caballos**: seis caballos con cuotas (margen ~8 %).
+- **Tragaperras**: *Frutas Clásicas*, *Diamantes* y *Lima Neón* (retorno exacto 95,7–96,5 %).
 
-El azar usa `crypto.getRandomValues`. La lógica está en `src/casino/` (funciones puras con tests) y la interfaz en `src/casino/ui/`.
+### Con amigos
+
+**JUGAR CON AMIGOS → CREAR CASINO** da un código de 5 letras; los demás entran con **UNIRME**. Todos comparten las mesas de ruleta, blackjack, carreras y póker (la ruleta gira y la carrera sale cuando todos pulsan el botón o al acabar la cuenta atrás); las tragaperras son individuales y los premios aparecen en el chat de la sala. Cada jugador empieza con 10.000 fichas del servidor.
+
+El **servidor decide el azar y los pagos** (no se puede hacer trampa desde el navegador) y solo envía a cada uno lo que puede ver: tus cartas de póker, no las de los demás; la carta tapada del crupier hasta que juega. En solitario el navegador ejecuta exactamente la misma sala (`CasinoRoom`) contigo como único jugador.
 
 ## Controles
 
@@ -86,10 +91,12 @@ src/
   audio/      AudioEngine.ts
   store/      useGameStore.ts (Zustand: pantallas, partida, HUD, ajustes, estadísticas)
   ui/         componentes React (menú, configuración, HUD, marcador, pausa, resultados, táctil)
-  casino/     roulette.ts, blackjack.ts, horses.ts, slots.ts, rng.ts (lógica con tests), useCasinoStore.ts (créditos), ui/
+  casino/     roulette.ts, blackjack.ts, horses.ts, slots.ts, poker.ts, rng.ts (lógica con tests)
+              online/CasinoRoom.ts (todas las mesas: saldos, turnos, temporizadores, pagos), online/types.ts
+              useCasinoStore.ts (sala local o del servidor), ui/ (pixel art: pixel.tsx con los sprites)
   net/        NetClient.ts (WebSocket), online.ts (mensajes → store/juego), protocol.ts
   utils/      storage.ts, math.ts
-server/       index.mjs (web + salas), rooms.mjs (salas y equipos, con tests)
+server/       index.mjs (web + salas de bolos + casinos, se ejecuta con tsx), rooms.mjs (salas y equipos, con tests)
 ```
 
 React solo pinta la interfaz; Three.js funciona en modo imperativo dentro de `Game`, como en la web de referencia. Los dos se comunican a través del store.
