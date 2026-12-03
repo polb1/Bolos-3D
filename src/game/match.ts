@@ -3,6 +3,11 @@ import { FRAMES, isGameOver, PINS, turnState, type Roll } from '../scoring/scori
 export interface PlayerGame {
   name: string;
   rolls: Roll[];
+  /** Online play: the player's connection id and team. */
+  id?: string;
+  team?: number;
+  /** Online play: left the room; their game stops where it was. */
+  away?: boolean;
 }
 
 /** Players alternate frame by frame; returns who throws next (-1 when the match is over). */
@@ -10,7 +15,7 @@ export function nextPlayer(players: PlayerGame[]): number {
   let best = -1;
   let bestFrame = Infinity;
   players.forEach((p, i) => {
-    if (isGameOver(p.rolls)) return;
+    if (p.away || isGameOver(p.rolls)) return;
     const f = turnState(p.rolls).frame;
     if (f < bestFrame) {
       bestFrame = f;
@@ -73,4 +78,23 @@ export function describeRoll(opts: {
   }
   const word = knocked === 1 ? 'bolo' : 'bolos';
   return { title: `${knocked} ${word}`, sub: knocked === 0 ? 'Sin suerte esta vez' : sub, kind: 'count' };
+}
+
+export interface TeamScore {
+  team: number;
+  total: number;
+  players: number;
+}
+
+/** Team standings, best first: each bowler's game adds to the team total. */
+export function teamScores(players: PlayerGame[], score: (p: PlayerGame) => number): TeamScore[] {
+  const map = new Map<number, TeamScore>();
+  for (const p of players) {
+    const t = p.team ?? 0;
+    const entry = map.get(t) ?? { team: t, total: 0, players: 0 };
+    entry.total += score(p);
+    entry.players++;
+    map.set(t, entry);
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total || a.team - b.team);
 }

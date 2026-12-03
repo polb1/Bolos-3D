@@ -12,7 +12,9 @@ import { useGameStore } from '../store/useGameStore';
 import { clamp, damp } from '../utils/math';
 import { createRng, gaussian } from '../utils/random';
 import { Input } from './Input';
-import { describeRoll, nextPlayer } from './match';
+import { net } from '../net/NetClient';
+import type { ResultData, RoomPlayer, ThrowData } from '../net/protocol';
+import { describeRoll, nextPlayer, type PlayerGame } from './match';
 import { PinRack } from './PinRack';
 import { SwingTracker } from './SwingTracker';
 
@@ -23,7 +25,7 @@ const MIN_THROW = 1.5; // m/s forward below which the ball is just put down agai
 const MAX_ANGLE = 0.06; // rad: wilder strokes are clamped (they would be gutter balls anyway)
 const SPIN_RATE = 0.9; // wrist preset change per second while Q/E is held
 
-type Mode = 'idle' | 'aim' | 'grab' | 'rolling' | 'settling' | 'result' | 'sweep';
+type Mode = 'idle' | 'aim' | 'grab' | 'rolling' | 'settling' | 'waiting' | 'result' | 'sweep';
 
 /**
  * Orchestrates renderer, physics, pins, ball and turn flow.
@@ -43,6 +45,9 @@ export class Game {
   private resultWait = 0;
   private lastFoul = false;
   private fanfare: (() => void) | null = null;
+  /** Online: another bowler's delivery / verdict that arrived before we were ready for it. */
+  private pendingThrow: ThrowData | null = null;
+  private pendingResult: ResultData | null = null;
   private readonly raycaster = new THREE.Raycaster();
   private readonly floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BALL.radius);
   private readonly held = new THREE.Vector3(0, BALL.radius, REST_Z);
@@ -128,11 +133,50 @@ export class Game {
   }
 
   startMatch() {
+    this.begin();
+  }
+
+  /** Online match: same lane (seed) and bowling order on every client. */
+  startOnline(seed: number, players: RoomPlayer[]) {
+    useGameStore.getState().setOnline({ inMatch: true });
+    this.begin(
+      players.map((p) => ({ name: p.name, id: p.id, team: p.team, rolls: [] })),
+      seed,
+    );
+  }
+
+  /** Online: back to the room's lobby after a match (host's call). */
+  toLobby() {
+    this.mode = 'idle';
+    this.monitor.stop();
+    this.pendingThrow = null;
+    this.pendingResult = null;
+    this.physics.removeBall();
+    audio.stopRoll();
+    this.rack.reset();
+    const st = useGameStore.getState();
+    st.clearBanner();
+    st.setCine(false);
+    st.setTv(false);
+    st.setScreen('lobby');
+  }
+
+  /** True when the local player is the one who has to bowl now. */
+  myTurn(): boolean {
+    const st = useGameStore.getState();
+    if (!st.online) return true;
+    return st.players[st.current]?.id === st.online.you;
+  }
+
+  private begin(players?: PlayerGame[], seed?: number) {
     const st = useGameStore.getState();
     this.monitor.stop();
-    st.newMatch();
-    this.strikeStreak = st.players.map(() => 0);
-    this.physics.setVariation(this.rng); // every match is played on a slightly different lane
+    this.pendingThrow = null;
+    this.pendingResult = null;
+    st.newMatch(players);
+    this.strikeStreak = useGameStore.getState().players.map(() => 0);
+    // Every match is played on a slightly different lane (shared via the seed online).
+    this.physics.setVariation(seed === undefined ? this.rng : createRng(seed));
     this.rack.reset();
     this.physics.removeBall();
     this.restX = 0;
@@ -168,7 +212,7 @@ export class Game {
       this.skipClip();
       return false;
     }
-    if (this.mode !== 'aim' || this.paused || useGameStore.getState().screen !== 'playing') return false;
+    if (this.mode !== 'aim' || this.paused || useGameStore.getState().screen !== 'playing' || !this.myTurn()) return false;
     const p = this.floorPoint(clientX, clientY);
     if (!p || Math.hypot(p.x - this.held.x, p.z - this.held.z) > 0.5) return false;
     this.grabOffset.copy(this.held).sub(p);
@@ -216,10 +260,49 @@ export class Game {
     const angle = clamp(r.angle, -MAX_ANGLE, MAX_ANGLE) + gaussian(g, 0.0015);
     const speed = clamp(r.speed * (1 + gaussian(g, 0.015)), BALL.minSpeed * 0.6, BALL.maxSpeed * 1.1);
     const spin = clamp(st.aim.spin + r.curve * 1.6 + gaussian(g, 0.05), -1.2, 1.2);
-    st.setLastThrow({ kmh: speed * 3.6, angleDeg: (angle * 180) / Math.PI, spin });
     this.restX = this.held.x;
+    const data: ThrowData = { x: this.held.x, z: this.held.z, angle, speed, spin, mass: st.settings.ballWeight * LB_TO_KG };
+    if (st.online) net.send({ t: 'throw', data });
+    this.launch(data);
+  }
+
+  /** Online: another bowler threw; replay their exact delivery here. */
+  remoteThrow(data: ThrowData) {
+    // A hidden tab doesn't animate: skip the replay and just wait for the verdict.
+    if (document.hidden) return;
+    if (this.mode === 'aim' || this.mode === 'grab') this.launch(data);
+    else this.pendingThrow = data;
+  }
+
+  /** Online: the bowler's own simulation decided the delivery. */
+  remoteResult(data: ResultData) {
+    if (document.hidden && (this.mode === 'aim' || this.mode === 'rolling' || this.mode === 'settling' || this.mode === 'waiting')) {
+      this.pendingThrow = null;
+      this.applyRemoteResult(data);
+      return;
+    }
+    this.pendingResult = data;
+  }
+
+  /** Online: someone left; their game stops and the turn moves on if it was theirs. */
+  playerLeft(id: string) {
+    const st = useGameStore.getState();
+    const wasCurrent = st.players[st.current]?.id === id;
+    st.markAway(id);
+    if (!wasCurrent || this.mode === 'idle' || this.mode === 'result' || this.mode === 'sweep') return;
+    this.pendingThrow = null;
+    this.pendingResult = null;
+    this.physics.removeBall();
+    audio.stopRoll();
+    this.mode = 'result';
+    this.resultWait = 0;
+  }
+
+  private launch(t: ThrowData) {
+    const st = useGameStore.getState();
+    st.setLastThrow({ kmh: t.speed * 3.6, angleDeg: (t.angle * 180) / Math.PI, spin: t.spin });
     this.physics.resetTilt();
-    this.physics.launchBall({ x: this.held.x, z: this.held.z, angle, speed, spin, mass: st.settings.ballWeight * LB_TO_KG });
+    this.physics.launchBall(t);
     this.mode = 'rolling';
     this.modeTime = 0;
     this.slowTime = 0;
@@ -240,6 +323,10 @@ export class Game {
   }
 
   quitToMenu() {
+    if (useGameStore.getState().online) {
+      net.disconnect();
+      useGameStore.getState().setOnline(null);
+    }
     this.mode = 'idle';
     this.monitor.stop();
     this.physics.removeBall();
@@ -305,15 +392,57 @@ export class Game {
     this.aimCamX = this.restX;
     st.setPhase('aim');
     st.setCine(false);
+    if (st.players[st.current]?.away) {
+      // The bowler left the room: skip straight to the next one.
+      this.mode = 'result';
+      this.resultWait = 0;
+      return;
+    }
+    if (this.pendingThrow) {
+      const t = this.pendingThrow;
+      this.pendingThrow = null;
+      this.launch(t);
+    }
   }
 
+  /** The local simulation's verdict for the delivery just bowled here. */
   private scoreRoll(foul: boolean) {
+    const standingAfter = this.physics.standingPins();
+    const data: ResultData = {
+      pins: foul ? 0 : this.standingBefore.length - standingAfter.length,
+      foul,
+      gutter: this.gutter,
+      standing: standingAfter.map((index) => {
+        const p = this.physics.pinPose(index)!.position;
+        return { index, x: p.x, z: p.z };
+      }),
+      wobbled: foul ? [] : this.physics.wobblers(),
+    };
+    if (useGameStore.getState().online) net.send({ t: 'result', data });
+    this.applyRoll(data);
+  }
+
+  /** Adopts another bowler's verdict: their standing pins replace whatever our replay produced. */
+  private applyRemoteResult(data: ResultData) {
+    this.physics.removeBall();
+    audio.stopRoll();
+    const keep = new Set(data.standing.map((s) => s.index));
+    this.physics.removePins(Array.from({ length: 10 }, (_, i) => i).filter((i) => !keep.has(i)));
+    this.physics.restorePins(data.standing);
+    this.rack.sync();
+    this.gutter = data.gutter;
+    this.mode = 'result';
+    this.modeTime = 0;
+    this.applyRoll(data);
+  }
+
+  private applyRoll(data: ResultData) {
     const st = useGameStore.getState();
     const player = st.current;
-    const before = st.players[player].rolls;
-    const state = turnState(before);
-    const standingAfter = this.physics.standingPins();
-    const knocked = foul ? 0 : this.standingBefore.length - standingAfter.length;
+    const state = turnState(st.players[player].rolls);
+    const foul = data.foul;
+    const knocked = data.pins;
+    const standingAfter = data.standing.map((s) => s.index);
     st.addRoll(player, { pins: knocked, foul: foul || undefined });
 
     const strike = !foul && state.freshRack && knocked === 10;
@@ -327,7 +456,7 @@ export class Game {
       streak: this.strikeStreak[player],
       frame: state.frame,
     });
-    const wobbled = foul ? [] : this.physics.wobblers();
+    const wobbled = data.wobbled;
     const sub =
       wobbled.length && outcome.kind !== 'gutter'
         ? wobbled.length === 1
@@ -377,6 +506,7 @@ export class Game {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(this.clock.getDelta(), 0.1);
+    if (useGameStore.getState().screen === 'casino') return; // the casino covers the alley
     if (!this.paused) this.update(dt);
     this.render(dt);
   };
@@ -417,11 +547,23 @@ export class Game {
       if (this.mode === 'settling') {
         this.restTime = this.physics.pinsAtRest() ? this.restTime + dt : 0;
         if ((this.restTime > 0.5 && this.modeTime > 1.2) || this.modeTime > 5) {
-          this.mode = 'result';
-          this.modeTime = 0;
-          this.scoreRoll(false);
+          if (this.myTurn()) {
+            this.mode = 'result';
+            this.modeTime = 0;
+            this.scoreRoll(false);
+          } else {
+            // Spectating: the bowler's verdict decides, not our replay.
+            this.mode = 'waiting';
+            this.modeTime = 0;
+          }
         }
       }
+    }
+
+    if (this.pendingResult && (this.mode === 'waiting' || ((this.mode === 'rolling' || this.mode === 'settling') && this.modeTime > 8))) {
+      const r = this.pendingResult;
+      this.pendingResult = null;
+      this.applyRemoteResult(r);
     }
 
     if (this.mode === 'result') {

@@ -3,9 +3,12 @@ import { audio } from '../audio/AudioEngine';
 import { gameRef } from '../game/instance';
 import { initRapier } from '../physics/PhysicsWorld';
 import { useGameStore } from '../store/useGameStore';
+import { Casino } from '../casino/ui/Casino';
 import { EndPanel } from './EndPanel';
 import { Hud } from './Hud';
 import { LoadingScreen } from './LoadingScreen';
+import { LobbyPanel } from './LobbyPanel';
+import { OnlinePanel } from './OnlinePanel';
 import { MainMenu } from './MainMenu';
 import { PausePanel } from './PausePanel';
 import { SetupPanel } from './SetupPanel';
@@ -51,6 +54,9 @@ export function App() {
       {screen === 'loading' && <LoadingScreen />}
       {screen === 'menu' && <MainMenu />}
       {screen === 'setup' && <SetupPanel />}
+      {screen === 'online' && <OnlinePanel />}
+      {screen === 'lobby' && <LobbyPanel />}
+      {screen === 'casino' && <Casino />}
       {screen === 'paused' && <PausePanel />}
       {screen === 'end' && <EndPanel />}
     </>

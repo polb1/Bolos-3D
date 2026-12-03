@@ -3,6 +3,7 @@ import { useGameStore } from '../store/useGameStore';
 
 export function PausePanel() {
   const setScreen = useGameStore((s) => s.setScreen);
+  const online = useGameStore((s) => !!s.online);
   return (
     <div className="screen">
       <div className="panel">
@@ -11,11 +12,15 @@ export function PausePanel() {
         <button className="btn primary" onClick={() => setScreen('playing')} autoFocus>
           Reanudar
         </button>
-        <button className="btn" onClick={() => gameRef.current?.startMatch()}>
-          Reiniciar partida
-        </button>
+        {online ? (
+          <p className="setup-note">En una sala la partida sigue para los demás mientras pausas.</p>
+        ) : (
+          <button className="btn" onClick={() => gameRef.current?.startMatch()}>
+            Reiniciar partida
+          </button>
+        )}
         <button className="btn ghost" onClick={() => gameRef.current?.quitToMenu()}>
-          Salir al menú
+          {online ? 'Abandonar la sala' : 'Salir al menú'}
         </button>
       </div>
     </div>

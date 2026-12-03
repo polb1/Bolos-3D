@@ -35,6 +35,12 @@ export function MainMenu() {
           <button className="btn menu" onClick={() => play(2)}>
             Duelo local · 2 jugadores
           </button>
+          <button className="btn menu" onClick={() => (audio.ui(), setScreen('online'))}>
+            🌐 Salas online · por equipos
+          </button>
+          <button className="btn menu" onClick={() => (audio.unlock(), audio.ui(), setScreen('casino'))}>
+            🎰 Casino · fichas gratis
+          </button>
           <button className="btn menu" onClick={() => (audio.ui(), setScreen('setup'))}>
             ⚙ Personalizar partida
           </button>

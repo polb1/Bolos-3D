@@ -13,6 +13,39 @@ npm run build    # producción en dist/
 
 Requiere un navegador con WebGL (si no hay, la app lo indica).
 
+### Salas online (por equipos)
+
+Las salas necesitan el servidor de `server/` (Node + WebSocket):
+
+```bash
+npm run server   # servidor de salas en :8787 (terminal 1)
+npm run dev      # web en :5173, que redirige /ws al servidor (terminal 2)
+```
+
+En producción un solo proceso sirve la web y las salas:
+
+```bash
+npm run build && npm start   # http://localhost:8787 (puerto con PORT=...)
+```
+
+Sirve en cualquier hosting de Node con WebSockets (Render, Railway, Fly.io, un VPS…): comando de build `npm install && npm run build` y de arranque `npm start`.
+
+- **Crear sala** da un código de 5 letras; los demás entran con **Unirme**. Hasta 16 jugadores y 2–4 equipos (2v2, 4v4, 5v5, 8v8, 3 equipos…). Al entrar se reparte a cada uno en el equipo con menos gente; cada jugador puede cambiarse.
+- El anfitrión (★) elige el número de equipos y empieza. Se tira por turnos alternando equipos (A1, B1, A2, B2…); cada jugador hace su partida de 10 frames y gana el equipo con más bolos sumados.
+- Quien tira simula la física y su resultado es el que cuenta; los demás ven la misma bola en directo y ajustan sus bolos a ese resultado. Si alguien se va, su partida se queda como estaba y el turno pasa al siguiente.
+- En el marcador se ven los totales de cada equipo y la hoja del jugador que tira; al final, la clasificación por equipos y todas las hojas. El récord personal solo cuenta tu propia partida.
+
+## Casino
+
+Sala aparte (menú → **🎰 Casino**) con **fichas de juego sin valor real**: empiezas con 10.000 y **+ Recargar** suma 10.000 gratis siempre que quieras.
+
+- **Ruleta europea** (un solo cero): plenos 35:1, docenas y columnas 2:1, color/par/mitad 1:1. Rueda animada, historial y botón Repetir.
+- **Blackjack**: 6 barajas, el crupier se planta en todos los 17, blackjack 3:2, doblar con dos cartas y dividir una vez.
+- **Carreras de caballos**: seis caballos con cuotas decimales (margen de la casa ~8 %); el ganador se sortea según sus probabilidades y la carrera se anima en consecuencia.
+- **Tragaperras**: *Frutas Clásicas* (3 rodillos, 1 línea), *Diamantes* (3×3, 5 líneas) y *Lima Neón* (5×3, 10 líneas). Retorno teórico calculado de forma exacta: 95,7–96,5 %.
+
+El azar usa `crypto.getRandomValues`. La lógica está en `src/casino/` (funciones puras con tests) y la interfaz en `src/casino/ui/`.
+
 ## Controles
 
 No hay barra de potencia ni línea de tiro: **el lanzamiento es el gesto**.
@@ -53,7 +86,10 @@ src/
   audio/      AudioEngine.ts
   store/      useGameStore.ts (Zustand: pantallas, partida, HUD, ajustes, estadísticas)
   ui/         componentes React (menú, configuración, HUD, marcador, pausa, resultados, táctil)
+  casino/     roulette.ts, blackjack.ts, horses.ts, slots.ts, rng.ts (lógica con tests), useCasinoStore.ts (créditos), ui/
+  net/        NetClient.ts (WebSocket), online.ts (mensajes → store/juego), protocol.ts
   utils/      storage.ts, math.ts
+server/       index.mjs (web + salas), rooms.mjs (salas y equipos, con tests)
 ```
 
 React solo pinta la interfaz; Three.js funciona en modo imperativo dentro de `Game`, como en la web de referencia. Los dos se comunican a través del store.

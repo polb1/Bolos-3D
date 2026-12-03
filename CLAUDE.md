@@ -27,6 +27,19 @@ Vite + TypeScript + React 19 (solo la interfaz) + Zustand + Three.js imperativo 
   - `Monitor.ts`: tele sobre la pista. Muestra la puntuación y, tras un strike o spare, la cámara va a ella para un clip animado propio dibujado en canvas, que se puede saltar.
   - `pinMesh.ts`, `textures.ts` (todas las texturas son procedurales).
 - `audio/`, `store/useGameStore.ts`, `ui/`, `utils/`.
+- `net/`: `NetClient.ts` (WebSocket a `/ws`), `online.ts` (mensajes del servidor → store y `Game`), `protocol.ts` (tipos de mensajes).
+- `server/`: `index.mjs` (sirve `dist/` y las salas por WebSocket; `npm start`), `rooms.mjs` (lógica pura de salas y equipos, con tests).
+
+## Casino (sala aparte)
+- Menú → Casino (`screen: 'casino'`; el bucle 3D no dibuja mientras está abierto). Fichas de juego sin valor real, sin dinero real en ningún caso: 10.000 al empezar y recarga gratis ilimitada (`useCasinoStore`, guardado en `localStorage` como `bowl.casino`).
+- `src/casino/`: `roulette.ts` (europea), `blackjack.ts` (6 barajas, S17, BJ 3:2, doblar, dividir una vez), `horses.ts` (cuotas con ~8 % de margen, ganador sorteado y carrera animada que lo respeta), `slots.ts` (3 máquinas; `rtp()` calcula el retorno exacto, 95,7–96,5 %), `rng.ts` (crypto). Tests en `casino.test.ts`.
+
+## Salas online por equipos
+- Hasta 16 jugadores, 2–4 equipos, código de 5 letras. Orden de tiro A1, B1, A2, B2…; cada jugador juega su partida y gana el equipo con más bolos sumados.
+- El cliente del que tira es la autoridad: envía `throw` (parámetros exactos de la bola) y luego `result` (bolos, bolos en pie con posición, tambaleos). Los demás reproducen la bola y adoptan ese resultado (`applyRemoteResult`). El servidor solo reenvía y gestiona la sala.
+- Misma pista para todos: el servidor reparte una semilla al empezar.
+- Si alguien se va, se marca `away`, su partida queda como estaba y el turno pasa. Las pestañas ocultas no animan: aplican el resultado directamente.
+- Desarrollo: `npm run server` + `npm run dev` (Vite redirige `/ws` a :8787). Pendiente: alojar el servidor en algún hosting y la reconexión si se cae la conexión (ahora devuelve al menú).
 
 ## Decisiones del usuario (no deshacer)
 - **Lanzamiento:**
@@ -34,15 +47,16 @@ Vite + TypeScript + React 19 (solo la interfaz) + Zustand + Three.js imperativo 
   - La bola no cruza la línea de falta al arrastrar: al llegar a ella sale sola con la velocidad de la mano.
   - `Q`/`E` o la rueda dan un efecto de muñeca previo.
 - **Dificultad alta:** dispersión humana en la suelta y bolos que pueden tambalearse sin caer. Los resultados siempre salen de la física, nunca de un aleatorio sin relación con ella.
-- **Fuera de alcance:** modo online, tienda y torneos de la referencia.
+- **Fuera de alcance:** tienda y torneos de la referencia. (El modo online sí se añadió, como salas por equipos.)
 
 ## Comandos
-`npm install` · `npm run dev` (http://localhost:5173) · `npm test` (33 tests) · `npm run build`
+`npm install` · `npm run dev` (http://localhost:5173) · `npm run server` (salas, :8787) · `npm test` (63 tests) · `npm run build` · `npm start` (producción: web + salas)
 
 ## Pruebas en navegador
 El navegador integrado de la app no tenía WebGL; se probó con Chrome headless + SwiftShader (`--use-angle=swiftshader --enable-unsafe-swiftshader`) y puppeteer-core. En headless los eventos del ratón llegan espaciados y la velocidad del gesto sale falsa. Para medirla bien, envía los eventos por CDP con `Input.dispatchMouseEvent` y un `timestamp` explícito.
 
 ## Pendiente / sin verificar
+- Salas online: probadas con 4 navegadores en 2v2 (turnos, resultados idénticos, clip de la tele, abandono), no con más jugadores ni en un servidor alojado.
 - Probar con GPU real: sensación del arrastre, velocidad de un gesto rápido, sonido.
 - Clip de la tele en móvil.
 - Ver el juego nuevo que baja tras un strike.

@@ -1,13 +1,38 @@
+import { teamOf } from '../config/teams';
 import { gameRef } from '../game/instance';
+import { teamScores } from '../game/match';
+import { currentScore } from '../scoring/scoring';
 import { turnState } from '../scoring/scoring';
 import { useGameStore } from '../store/useGameStore';
 import { MuteButton } from './MuteButton';
 import { ScoreSheet } from './ScoreSheet';
 import { TouchControls } from './TouchControls';
 
+/** True unless it's another online player's turn. */
+function useMyTurn() {
+  return useGameStore((s) => !s.online || s.players[s.current]?.id === s.online.you);
+}
+
 function Scoreboard() {
   const players = useGameStore((s) => s.players);
   const current = useGameStore((s) => s.current);
+  const online = useGameStore((s) => !!s.online);
+  if (online) {
+    // Team play can have up to 16 bowlers: team totals plus the bowler on the lane.
+    const teams = teamScores(players, (p) => currentScore(p.rolls)).sort((a, b) => a.team - b.team);
+    return (
+      <div id="scoreboard">
+        <div className="team-bar">
+          {teams.map((t) => (
+            <span key={t.team} className="team-chip" style={{ borderColor: teamOf(t.team).color, color: teamOf(t.team).color }}>
+              {teamOf(t.team).name} <b>{t.total}</b>
+            </span>
+          ))}
+        </div>
+        {players[current] && <ScoreSheet player={players[current]} active />}
+      </div>
+    );
+  }
   return (
     <div id="scoreboard">
       {players.map((p, i) => (
@@ -17,10 +42,25 @@ function Scoreboard() {
   );
 }
 
+function TurnPill() {
+  const mine = useMyTurn();
+  const player = useGameStore((s) => s.players[s.current]);
+  const phase = useGameStore((s) => s.phase);
+  if (mine || !player || (phase !== 'aim' && phase !== 'grab')) return null;
+  const team = teamOf(player.team);
+  return (
+    <div className="turn-pill">
+      <i style={{ background: team.color }} /> Lanza <b>{player.name}</b> · {team.name}
+    </div>
+  );
+}
+
 /** The throw is the drag itself, so this only coaches and reports. */
 function ThrowCoach() {
   const phase = useGameStore((s) => s.phase);
   const last = useGameStore((s) => s.lastThrow);
+  const mine = useMyTurn();
+  if ((phase === 'aim' || phase === 'grab') && !mine) return null;
   if (phase === 'aim' || phase === 'grab') {
     return (
       <div id="throw-coach" className={phase === 'grab' ? 'holding' : ''}>
@@ -46,7 +86,8 @@ function ThrowCoach() {
 function SpinPanel() {
   const aim = useGameStore((s) => s.aim);
   const phase = useGameStore((s) => s.phase);
-  if (phase !== 'aim' && phase !== 'grab') return null;
+  const mine = useMyTurn();
+  if (!mine || (phase !== 'aim' && phase !== 'grab')) return null;
   const spin = Math.round(aim.spin * 100);
   return (
     <div id="aim-panel">
@@ -121,6 +162,7 @@ export function Hud() {
       </div>
       <Banner />
       <TvSkip />
+      <TurnPill />
       <SpinPanel />
       <ThrowCoach />
       {screen === 'playing' && <TouchControls />}

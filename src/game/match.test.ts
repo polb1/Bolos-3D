@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeRoll, isSplit, nextPlayer, type PlayerGame } from './match';
+import { describeRoll, isSplit, nextPlayer, teamScores, type PlayerGame } from './match';
 
 const p = (...pins: number[]): PlayerGame => ({ name: 'x', rolls: pins.map((n) => ({ pins: n })) });
 
@@ -33,5 +33,29 @@ describe('match', () => {
     expect(describeRoll({ ...base, knocked: 3, freshRack: false }).kind).toBe('spare');
     expect(describeRoll({ ...base, knocked: 0, freshRack: true, gutter: true, standingAfter: [0] }).kind).toBe('gutter');
     expect(describeRoll({ ...base, knocked: 0, freshRack: true, foul: true }).kind).toBe('foul');
+  });
+
+  it('team play: alternates bowlers and skips players who left', () => {
+    const order = [p(), p(), p(), p()]; // A1 B1 A2 B2
+    expect(nextPlayer(order)).toBe(0);
+    order[0] = p(3, 4);
+    expect(nextPlayer(order)).toBe(1);
+    order[1] = { ...p(), away: true };
+    expect(nextPlayer(order)).toBe(2);
+  });
+
+  it('team totals add every bowler and rank teams', () => {
+    const players: PlayerGame[] = [
+      { ...p(), team: 0 },
+      { ...p(), team: 1 },
+      { ...p(), team: 0 },
+      { ...p(), team: 1 },
+    ];
+    const scores = [100, 150, 120, 60];
+    const s = teamScores(players, (pl) => scores[players.indexOf(pl)]);
+    expect(s).toEqual([
+      { team: 0, total: 220, players: 2 },
+      { team: 1, total: 210, players: 2 },
+    ]);
   });
 });
