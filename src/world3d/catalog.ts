@@ -31,7 +31,7 @@ const RUGS: Array<[number, number, [string, string, string]]> = [
   [4.2, 3.2, ['#8a3b2a', '#3f2a1e', '#d8b98a']],
   [2.4, 1.6, ['#3a5a3a', '#1f2f1f', '#d8c98a']],
 ];
-const POSTERS = ['¡GRAN TORNEO!', 'HAPPY HOUR', 'BOLOS 2×1', 'NOCHE ARCADE', 'FUTBOLÍN'];
+const POSTERS = ['¡GRAN TORNEO!', 'HAPPY HOUR', 'BOLOS 2×1', 'NOCHE ARCADE'];
 const NEONS = ['ARCADE', 'GAME ON', 'BAR', 'PLAY', '★'];
 
 const loader = new THREE.TextureLoader();
@@ -257,7 +257,6 @@ export function buildModel(it: Item): THREE.Object3D {
     case 'foto-sanchez': o = photo('sanchez.jpg', 0.8, 'Foto: La Moncloa (CC BY)'); break;
     case 'emoji-china': o = photo('emoji-flag.avif', 0.6, 'Imagen: Freepik'); break;
     case 'billar': o = P.poolTable(); break;
-    case 'futbolin': o = P.foosballTable(); break;
     case 'airhockey': o = P.airHockeyTable(hex); break;
     case 'diana': {
       const g = new THREE.Group();

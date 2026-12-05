@@ -5,7 +5,7 @@ import { QUALITY } from '../../config/settings';
 import { net } from '../../net/client';
 import { canvas, tex } from '../../utils/canvas';
 import { clamp } from '../../utils/math';
-import { createRng } from '../../utils/random';
+import { createRng, gaussian } from '../../utils/random';
 import { buildLounge } from '../../world3d/lounge';
 import { useWorldStore } from '../../world/worldStore';
 import { useGameStore } from '../bowling/store/useGameStore';
@@ -417,9 +417,11 @@ export class Pool {
     this.pull = 0;
     this.st.set({ power: 0 });
     if (!this.myTurn || p < 0.03) return;
-    const sp = 0.25 + (MAX_SPEED - 0.25) * p ** 1.6;
+    // Human stroke: the cue wanders a little, more the harder you hit, and the pace is never exact.
+    const sp = (0.25 + (MAX_SPEED - 0.25) * p ** 1.6) * (1 + gaussian(this.rng, 0.06));
+    const aim = this.aim + gaussian(this.rng, 0.005 + 0.014 * p);
     const g = this.st.game!;
-    this.run({ x: Math.cos(this.aim) * sp, z: Math.sin(this.aim) * sp }, g.inHand !== 'none' ? { x: this.balls[0].x, z: this.balls[0].z } : undefined, true);
+    this.run({ x: Math.cos(aim) * sp, z: Math.sin(aim) * sp }, g.inHand !== 'none' ? { x: this.balls[0].x, z: this.balls[0].z } : undefined, true);
   }
 
   toggleCam() {
@@ -586,27 +588,19 @@ export class Pool {
     const aiming = !!g && !this.shot && g.winner === null && st.screen === 'playing';
     const c = this.balls[0];
     this.cue.visible = aiming && !!c && !c.in;
-    this.guide.visible = this.guide2.visible = this.ghost.visible = aiming && this.myTurn && this.cue.visible;
+    this.guide.visible = aiming && this.myTurn && this.cue.visible;
+    this.guide2.visible = this.ghost.visible = false; // no ghost ball or object-ball line: the cut is yours to judge
     if (this.cue.visible) {
       const back = R + 0.015 + this.pull * 0.28;
       this.cue.position.set(c.x - Math.cos(this.aim) * back, SY + R + 0.012 + this.pull * 0.01, c.z - Math.sin(this.aim) * back);
       this.cue.rotation.set(0, -this.aim, -0.06);
     }
     if (this.guide.visible) {
-      const { end, hit } = this.trace();
-      this.guide.geometry.setFromPoints([new THREE.Vector3(c.x, SY + R, c.z), end]);
+      // Short aim line only (35 cm), like a real cue sighting.
+      const { end } = this.trace();
+      const len = Math.min(0.35, Math.hypot(end.x - c.x, end.z - c.z));
+      this.guide.geometry.setFromPoints([new THREE.Vector3(c.x, SY + R, c.z), new THREE.Vector3(c.x + Math.cos(this.aim) * len, SY + R, c.z + Math.sin(this.aim) * len)]);
       this.guide.computeLineDistances();
-      this.ghost.position.set(end.x, SY + 0.002, end.z);
-      this.ghost.visible = hit > 0;
-      this.guide2.visible = hit > 0;
-      if (hit > 0) {
-        const b = this.balls[hit];
-        const nx = b.x - end.x;
-        const nz = b.z - end.z;
-        const n = Math.sqrt(nx * nx + nz * nz) || 1;
-        this.guide2.geometry.setFromPoints([new THREE.Vector3(b.x, SY + R, b.z), new THREE.Vector3(b.x + (nx / n) * 0.25, SY + R, b.z + (nz / n) * 0.25)]);
-        this.guide2.computeLineDistances();
-      }
     }
     this.placeCamera(dt);
     this.renderer.render(this.scene, this.camera);

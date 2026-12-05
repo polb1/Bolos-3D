@@ -415,7 +415,6 @@ export class Game {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (m) m.needsUpdate = true;
     });
-    audio.setAmbience(s.crowd && this.mode !== 'idle');
   }
 
   private onScreen(screen: string, prev: string) {
@@ -426,7 +425,6 @@ export class Game {
       this.held.z = Math.max(this.held.z, 0.3);
       useGameStore.getState().setPhase('aim');
     }
-    audio.setAmbience(useGameStore.getState().settings.crowd && (screen === 'playing' || screen === 'paused'));
   }
 
   // ------------------------------------------------------------------ turn flow

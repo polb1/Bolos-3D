@@ -10,6 +10,11 @@ export interface PlayerGame {
 }
 
 /** Players alternate frame by frame; returns who throws next (-1 when the match is over). */
+/** Team play (4 or 6 players): seats alternate A, B, A, B… Returns the two team totals. */
+export function teamTotals(scores: number[]): [number, number] {
+  return scores.reduce<[number, number]>((t, s, i) => ((t[i % 2] += s), t), [0, 0]);
+}
+
 export function nextPlayer(players: PlayerGame[]): number {
   let best = -1;
   let bestFrame = Infinity;

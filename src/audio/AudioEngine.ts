@@ -9,8 +9,6 @@ export class AudioEngine {
   private rollGain: GainNode | null = null;
   private rollFilter: BiquadFilterNode | null = null;
   private rollSrc: AudioBufferSourceNode | null = null;
-  private ambience: GainNode | null = null;
-  private airHum: GainNode | null = null;
   private lastHit = 0;
   private muted = false;
 
@@ -306,51 +304,6 @@ export class AudioEngine {
       this.cheer(1);
     } else {
       [392, 349.23, 293.66].forEach((f, i) => this.tone(f, 'triangle', t + i * 0.16, 0.2, 0.4));
-    }
-  }
-
-  /** Blower hum of the air table. */
-  setAirHum(on: boolean) {
-    if (!this.ctx) return;
-    const ctx = this.ctx;
-    if (on && !this.airHum) {
-      const src = this.noiseSource(true);
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 260;
-      this.airHum = ctx.createGain();
-      this.airHum.gain.value = 0;
-      this.airHum.gain.setTargetAtTime(0.05, ctx.currentTime, 0.4);
-      src.connect(lp).connect(this.airHum).connect(this.master);
-      src.start();
-    } else if (!on && this.airHum) {
-      const g = this.airHum;
-      g.gain.setTargetAtTime(0, ctx.currentTime, 0.2);
-      setTimeout(() => g.disconnect(), 1200);
-      this.airHum = null;
-    }
-  }
-
-  /** Low murmur of a busy bowling alley. */
-  setAmbience(on: boolean) {
-    if (!this.ctx) return;
-    const ctx = this.ctx;
-    if (on && !this.ambience) {
-      const src = this.noiseSource(true);
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 450;
-      bp.Q.value = 0.5;
-      this.ambience = ctx.createGain();
-      this.ambience.gain.value = 0;
-      this.ambience.gain.setTargetAtTime(0.035, ctx.currentTime, 1);
-      src.connect(bp).connect(this.ambience).connect(this.master);
-      src.start();
-    } else if (!on && this.ambience) {
-      const g = this.ambience;
-      g.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
-      setTimeout(() => g.disconnect(), 1500);
-      this.ambience = null;
     }
   }
 }

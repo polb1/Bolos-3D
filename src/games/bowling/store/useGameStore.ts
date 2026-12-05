@@ -148,7 +148,10 @@ export const useGameStore = create<State>((set, get) => ({
         ? [{ name: me, rolls: [] }, { name: online.name, rolls: [], remote: true }]
         : [{ name: online.name, rolls: [], remote: true }, { name: me, rolls: [] }]
       : ladder === null
-        ? settings.names.slice(0, settings.players).map((name, i) => ({ name: name.trim() || `Jugador ${i + 1}`, rolls: [] }))
+        ? Array.from({ length: settings.players }, (_, i) => {
+            const name = settings.names[i]?.trim() || `Jugador ${i + 1}`;
+            return { name: settings.players >= 4 ? `${name} (${i % 2 ? 'B' : 'A'})` : name, rolls: [] };
+          })
         : [
             { name: settings.names[0].trim() || 'Jugador 1', rolls: [] },
             { name: LADDER[ladder].name, rolls: [], ai: ladder },

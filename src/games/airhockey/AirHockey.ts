@@ -55,7 +55,6 @@ export class AirHockey {
   private pointers = new Map<number, Side>();
   private raf = 0;
   private last = performance.now();
-  private hum = false;
   /** Seconds until the next serve (after a goal or at kick-off). */
   private serveIn = 0;
   private serveSide: Side = 1;
@@ -458,12 +457,7 @@ export class AirHockey {
     const now = performance.now();
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
-    const live = this.live;
-    if (live !== this.hum) {
-      this.hum = live;
-      audio.setAirHum(live);
-    }
-    if (!live) return;
+    if (!this.live) return;
     this.update(dt);
     this.render(dt);
   };

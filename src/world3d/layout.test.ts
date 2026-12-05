@@ -18,21 +18,21 @@ describe('hall layout', () => {
   });
 
   it('a moved or turned table takes its play spot with it, with the admin name and state', () => {
-    const cfg = updateItem(DEFAULT_CONFIG, 'foosball-1', { x: 6, z: 6, r: Math.PI });
-    const acts = deriveActivities(itemsOf(cfg), { 'foosball-1': { name: 'Futbolín VIP', state: 'closed' } });
-    const f = acts.find((a) => a.id === 'foosball-1')!;
+    const cfg = updateItem(DEFAULT_CONFIG, 'airhockey-1', { x: 6, z: 6, r: Math.PI });
+    const acts = deriveActivities(itemsOf(cfg), { 'airhockey-1': { name: 'Hockey VIP', state: 'closed' } });
+    const f = acts.find((a) => a.id === 'airhockey-1')!;
     expect(f.x).toBeCloseTo(6);
-    expect(f.z).toBeCloseTo(6 - 1.2); // turned round: the player stands on the other side
-    expect(f.name).toBe('Futbolín VIP');
+    expect(f.z).toBeCloseTo(6 - 1.05); // turned round: the player stands on the other side
+    expect(f.name).toBe('Hockey VIP');
     expect(f.state).toBe('closed');
-    expect(acts.filter((a) => Math.hypot(a.x + 1.6, a.z - 1.2) < 0.01)).toHaveLength(0); // nothing left at the old place
-    expect(gameOpen({ ...cfg, acts: { 'foosball-1': { state: 'closed' } } }, 'foosball-1', 'foosball')).toBe(false);
-    expect(gameOpen(cfg, 'foosball-1', 'foosball')).toBe(true);
+    expect(acts.filter((a) => Math.hypot(a.x - 13.3, a.z - 1.05) < 0.01)).toHaveLength(0); // nothing left at the old place
+    expect(gameOpen({ ...cfg, acts: { 'airhockey-1': { state: 'closed' } } }, 'airhockey-1', 'airhockey')).toBe(false);
+    expect(gameOpen(cfg, 'airhockey-1', 'airhockey')).toBe(true);
   });
 
   it('new equipment is playable where it is installed; removing a piece removes its spot', () => {
-    const { cfg, id } = addItem(DEFAULT_CONFIG, 'futbolin', { x: 0, z: 4 });
-    expect(deriveActivities(itemsOf(cfg), {}).some((a) => a.id === id && a.place === 'foosball')).toBe(true);
+    const { cfg, id } = addItem(DEFAULT_CONFIG, 'airhockey', { x: 0, z: 4 });
+    expect(deriveActivities(itemsOf(cfg), {}).some((a) => a.id === id && a.place === 'airhockey')).toBe(true);
     const gone = removeItem(cfg, id);
     expect(deriveActivities(itemsOf(gone), {}).some((a) => a.id === id)).toBe(false);
     const dup = duplicate(DEFAULT_CONFIG, 'pool-1')!;

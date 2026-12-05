@@ -115,3 +115,12 @@ describe('checkout', () => {
     expect(checkout(1, 3)).toBeNull();
   });
 });
+
+describe('team darts', () => {
+  it('team mates throw visits in turn; 1 vs 1 keeps the plain names', async () => {
+    const { throwerName } = await import('./store');
+    expect([0, 1, 2, 3].map((v) => throwerName(3, 0, v, 'Ana', 'IA'))).toEqual(['Ana', 'Jugador 2', 'Jugador 3', 'Ana']);
+    expect(throwerName(2, 1, 1, 'Ana', 'IA Media')).toBe('IA Media 2');
+    expect(throwerName(1, 1, 5, 'Ana', 'IA Media')).toBe('IA Media');
+  });
+});

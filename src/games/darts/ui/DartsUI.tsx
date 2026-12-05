@@ -6,7 +6,7 @@ import { useNetStore } from '../../../net/client';
 import { worldRef } from '../../../world/instance';
 import { MuteButton } from '../../../ui/MuteButton';
 
-const start = (m: DartsMode, o: Opponent = 'solo') => click(() => dartsRef.current?.start(m, o));
+const start = (m: DartsMode, o: Opponent = 'solo', team = 1) => click(() => dartsRef.current?.start(m, o, undefined, team));
 const toMenu = () => (dartsRef.current ? dartsRef.current.quit() : useDartsStore.getState().set({ screen: 'menu', poster: false }));
 const closePoster = () => dartsRef.current?.setPoster(false);
 const LEVELS = ['Fácil', 'Media', 'Experta'];
@@ -40,6 +40,12 @@ function Menu() {
           </div>
           <button className="btn menu" onClick={click(() => dartsRef.current?.seek())}>
             Online 1 contra 1
+          </button>
+          <button className="btn menu" onClick={start('501', 'ai', 2)}>
+            Equipos 2 vs 2 contra la IA
+          </button>
+          <button className="btn menu" onClick={start('501', 'ai', 3)}>
+            Equipos 3 vs 3 contra la IA
           </button>
           <button className="btn menu" onClick={start('501')}>
             501 en solitario
@@ -133,7 +139,7 @@ function Checkout({ left, darts }: { left: number; darts: number }) {
 }
 
 function Hud() {
-  const { mode, opponent, points, round, hits, banner, turnStart, poster, names, scores, legs, who } = useDartsStore();
+  const { mode, opponent, points, round, hits, banner, turnStart, poster, names, scores, legs, who, team, thrower } = useDartsStore();
   useEsc(poster ? closePoster : toMenu);
   if (poster) return <PosterClose />;
   const match = opponent !== 'solo';
@@ -143,7 +149,10 @@ function Hud() {
         {match ? (
           ([0, 1] as const).map((i) => (
             <span key={i} className={'hh-score darts-player' + (i === who ? ' turn' : '')}>
-              <span className="dp-name">{names[i]}</span>
+              <span className="dp-name">
+                {names[i]}
+                {team > 1 && i === who ? ` · ${thrower}` : ''}
+              </span>
               <b className={i ? 'p2' : 'p1'}>{i === who ? points : scores[i]}</b>
               <span className="hh-time" title="Legs ganados">{legs[i]}</span>
             </span>
@@ -177,8 +186,8 @@ function Hud() {
 }
 
 function End() {
-  const { darts, round, opponent, result, mode, level } = useDartsStore();
-  const again = opponent === 'online' ? click(() => dartsRef.current?.seek()) : start(mode, opponent);
+  const { darts, round, opponent, result, mode, level, team } = useDartsStore();
+  const again = opponent === 'online' ? click(() => dartsRef.current?.seek()) : start(mode, opponent, team);
   return (
     <div className="screen">
       <div className="panel hockey-panel">

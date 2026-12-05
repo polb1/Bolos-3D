@@ -27,6 +27,12 @@ interface DartsState {
   names: [string, string];
   scores: [number, number];
   legs: [number, number];
+  /** Players per side vs the AI: 1 (1 vs 1), 2 (2 vs 2) or 3 (3 vs 3). Team mates take visits in turn. */
+  team: number;
+  /** Visits thrown by each side this leg (picks who of the team throws next). */
+  visits: [number, number];
+  /** Who is throwing this visit (a team member's name in team play). */
+  thrower: string;
   /** Whose visit it is. */
   who: 0 | 1;
   /** Match result text for the end screen. */
@@ -50,6 +56,17 @@ export const useDartsStore = create<DartsState>((set) => ({
   scores: [501, 501],
   legs: [0, 0],
   who: 0,
+  team: 1,
+  visits: [0, 0],
+  thrower: '',
   result: '',
   set: (p) => set(p),
 }));
+
+
+/** Team play: side 0 is you and your mates on this device, side 1 the AI team; mates throw visits in turn. */
+export function throwerName(team: number, side: 0 | 1, visit: number, me: string, ai: string) {
+  if (team <= 1) return side ? ai : me;
+  const k = visit % team;
+  return side ? `${ai} ${k + 1}` : k ? `Jugador ${k + 1}` : me;
+}

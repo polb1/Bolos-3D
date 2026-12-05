@@ -8,7 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { timingSafeEqual } from 'node:crypto';
+import { scryptSync, timingSafeEqual } from 'node:crypto';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { cleanRoom, DEFAULT_CONFIG, MAX_CONFIG_BYTES, MAX_PLAYERS, parseClient, parseConfig, type HallConfig, type Peer, type ServerMsg } from '../src/net/protocol.ts';
@@ -26,11 +26,17 @@ interface Client {
   tries: number;
 }
 
-/** Constant-time password check; no ADMIN_PASSWORD set means nobody is admin. */
+/** The owner's password, stored only as a salted scrypt hash (the repo is public). */
+const ADMIN_SALT = '2fbfce60829369f477187b4abce39cc5';
+const ADMIN_HASH = Buffer.from('17a72a6939a63787789a41cdfd0e3cbed55b3c635cb80bb8a6df0dfbbc1bd9af', 'hex');
+
+/** Constant-time password check: the owner's password, or ADMIN_PASSWORD when the host sets one. */
 function isAdminKey(key: string, pass = process.env.ADMIN_PASSWORD ?? '') {
+  if (typeof key !== 'string' || key.length > 128) return false;
   const a = Buffer.from(key);
   const b = Buffer.from(pass);
-  return pass.length > 0 && a.length === b.length && timingSafeEqual(a, b);
+  if (pass.length > 0 && a.length === b.length && timingSafeEqual(a, b)) return true;
+  return timingSafeEqual(scryptSync(key, ADMIN_SALT, 32, { N: 16384 }), ADMIN_HASH);
 }
 
 const MAX_PER_SECOND = 90; // online air hockey sends ~30 state updates/s on top of hall moves

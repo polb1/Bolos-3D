@@ -1,5 +1,6 @@
 import { LADDER } from '../game/ai';
 import { gameRef } from '../game/instance';
+import { teamTotals } from '../game/match';
 import { currentScore, gameStats } from '../scoring/scoring';
 import { useGameStore } from '../store/useGameStore';
 import { ScoreSheet } from './ScoreSheet';
@@ -24,6 +25,8 @@ export function EndPanel() {
   else if (players.length > 1) title = scores.every((s) => s === best) ? '¡Empate!' : `¡Gana ${players[winner].name}!`;
   else if (best >= 200) title = '¡Partidón!';
 
+  const teams = players.length >= 4 ? teamTotals(scores) : null;
+  if (teams) title = teams[0] === teams[1] ? '¡Empate entre equipos!' : `¡Gana el equipo ${teams[0] > teams[1] ? 'A' : 'B'}!`;
   if (players.length > 1 && rolloffWinner !== null) title = `¡Gana ${players[rolloffWinner].name} en el desempate!`;
   if (rivalLeft) title = `${players.find((p) => p.remote)?.name ?? 'Tu rival'} ha dejado la partida`;
   if (ladderResult === 'champion') title = '🏆 ¡CAMPEÓN DEL TORNEO!';
@@ -39,6 +42,11 @@ export function EndPanel() {
         {newRecord && <div className="end-record">★ NUEVO RÉCORD ★</div>}
         {(ladder !== null || online) && !rivalLeft && scores[0] === scores[1] && <p className="stats-line">Empate a {scores[0]} · decidido en la bola de desempate</p>}
         <div className="end-score">{best}</div>
+        {teams && (
+          <p className="stats-line">
+            Equipo A {teams[0]} · Equipo B {teams[1]}
+          </p>
+        )}
         <p className="stats-line">
           {earned ? `+${earned} 🪙 ganadas` : 'Supera 100 puntos para ganar monedas'} · tienes {coins} 🪙
         </p>

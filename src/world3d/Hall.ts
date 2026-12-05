@@ -387,12 +387,6 @@ export class Hall {
     this.group.add(rack);
     this.sign('BILLAR', 0.45, 10, 3.2, -HZ + 0.06, 0);
     this.sign('AIR HOCKEY', 0.4, HX - 0.06, 3.0, 2.2, -Math.PI / 2);
-    for (const r of [0, Math.PI]) this.sign('FUTBOLÍN', 0.36, 0.5, 2.9, -0.2 + (r ? -0.03 : 0.03), r);
-    for (const s of [-1, 1]) {
-      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, H - 3.1), std(0x222222, 0.5, 0.5));
-      chain.position.set(0.5 + s * 0.7, (H + 3.1) / 2, -0.2);
-      this.group.add(chain);
-    }
     this.sign('DARDOS', 0.4, -HX + 0.06, 3.0, 2.5, Math.PI / 2);
     this.sign('RECREATIVAS', 0.38, HX - 0.06, 3.0, 10.1, -Math.PI / 2);
   }

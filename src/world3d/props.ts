@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { airHockeyTop, arcadeScreen, brick, dartboard, darkWood, foosballPitch, painting, rug as rugTexture, signBoard } from './textures';
+import { airHockeyTop, arcadeScreen, brick, dartboard, darkWood, painting, rug as rugTexture, signBoard } from './textures';
 
 /** Furniture and machines for the hall. Every builder returns a group standing on y = 0. */
 
@@ -100,47 +100,6 @@ export function airHockeyTable(rim: number) {
   g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.01, 24), std(0xff4f1f, 0.3), 0.1, 0.8, -0.15));
   // Legs.
   for (const lx of [-1, 1]) for (const lz of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.08, 0.1, 0.08), black, lx * (L / 2 - 0.1), 0.05, lz * (W / 2 - 0.1)));
-  return g;
-}
-
-/** Foosball table: 8 rods with red and blue players, long side along x. */
-export function foosballTable() {
-  const g = new THREE.Group();
-  const L = 1.4;
-  const W = 0.76;
-  g.add(mesh(new THREE.BoxGeometry(L, 0.3, W), wood, 0, 0.78, 0));
-  const field = mesh(new THREE.PlaneGeometry(L - 0.08, W - 0.08), new THREE.MeshStandardMaterial({ map: foosballPitch(), roughness: 0.8 }), 0, 0.8, 0);
-  field.rotation.x = -Math.PI / 2;
-  g.add(field);
-  // Walls of the box above the pitch, open in the middle so the field is visible.
-  for (const s of [-1, 1]) {
-    g.add(mesh(new THREE.BoxGeometry(L, 0.16, 0.04), wood, 0, 0.99, s * (W / 2 - 0.02)));
-    g.add(mesh(new THREE.BoxGeometry(0.04, 0.16, W), wood, s * (L / 2 - 0.02), 0.99, 0));
-  }
-  for (const lx of [-1, 1]) for (const lz of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.08, 0.64, 0.08), wood, lx * (L / 2 - 0.08), 0.32, lz * (W / 2 - 0.08)));
-  // Rods across the table (along z), players hanging from them.
-  const rod = new THREE.CylinderGeometry(0.008, 0.008, W + 0.5, 8);
-  const handle = new THREE.CylinderGeometry(0.018, 0.018, 0.1, 10);
-  const figures = [1, 2, 3, 5, 5, 3, 2, 1];
-  const red = std(0xd8261c, 0.4);
-  const blue = std(0x1d4fc4, 0.4);
-  figures.forEach((n, i) => {
-    const x = -L / 2 + 0.11 + (i * (L - 0.22)) / 7;
-    const team = i === 0 || i === 1 || i === 3 || i === 5 ? red : blue;
-    const r = mesh(rod, chrome, x, 0.93, 0);
-    r.rotation.x = Math.PI / 2;
-    g.add(r);
-    const side = team === red ? -1 : 1;
-    const h = mesh(handle, black, x, 0.93, side * (W / 2 + 0.25));
-    h.rotation.x = Math.PI / 2;
-    g.add(h);
-    for (let k = 0; k < n; k++) {
-      const z = (k - (n - 1) / 2) * ((W - 0.16) / Math.max(n, 2));
-      g.add(mesh(new THREE.BoxGeometry(0.025, 0.1, 0.035), team, x, 0.88, z));
-      g.add(mesh(new THREE.SphereGeometry(0.018, 10, 8), std(0xf1c7a5, 0.6), x, 0.945, z));
-    }
-  });
-  g.add(mesh(new THREE.SphereGeometry(0.017, 12, 10), std(0xffffff, 0.4), 0.05, 0.818, 0.06));
   return g;
 }
 

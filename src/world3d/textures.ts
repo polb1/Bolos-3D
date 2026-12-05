@@ -285,28 +285,6 @@ export function airHockeyTop() {
   return tex(c);
 }
 
-/** Foosball pitch. */
-export function foosballPitch() {
-  const [c, g] = canvas(512, 280);
-  for (let i = 0; i < 8; i++) {
-    g.fillStyle = i % 2 ? '#1f8a3a' : '#239a41';
-    g.fillRect(i * 64, 0, 64, 280);
-  }
-  g.strokeStyle = '#ffffff';
-  g.lineWidth = 4;
-  g.strokeRect(8, 8, 496, 264);
-  g.beginPath();
-  g.moveTo(256, 8);
-  g.lineTo(256, 272);
-  g.stroke();
-  g.beginPath();
-  g.arc(256, 140, 40, 0, Math.PI * 2);
-  g.stroke();
-  g.strokeRect(8, 80, 50, 120);
-  g.strokeRect(454, 80, 50, 120);
-  return tex(c);
-}
-
 /** Soft round contact shadow. */
 export function blobShadow() {
   const [c, g] = canvas(128, 128);

@@ -1,6 +1,6 @@
 # Virtual Arcade — contexto para Claude
 
-Salón de juegos en el navegador: un local 3D en tercera persona con bolera, air hockey, dardos, billar, recreativas y futbolín jugables. Repo: https://github.com/polb1/Bolos-3D. Lee también `README.md`, `ARCHITECTURE.md` y `REVERSE_ENGINEERING.md`. Responde en español.
+Salón de juegos en el navegador: un local 3D en tercera persona con bolera, air hockey, dardos, billar, recreativas jugables. Repo: https://github.com/polb1/Bolos-3D. Lee también `README.md`, `ARCHITECTURE.md` y `REVERSE_ENGINEERING.md`. Responde en español.
 
 ## Estilo visual (decisión del usuario, nov 2026)
 Local cálido y acogedor, nada futurista ni neones: suelo de roble, yeso con zócalo de madera, ladrillo tras la barra, vigas, lámparas colgantes de luz cálida, alfombras, sofás, cuadros y plantas. Rótulos de madera pintada (`woodSign`). La interfaz usa paneles color espresso, texto crema y acento ámbar (`--lime` y `--blue-*` en `styles.css` conservan el nombre antiguo: son el acento y los tonos suaves). Los minijuegos ocurren dentro del mismo salón (`world3d/lounge.ts`).
@@ -35,15 +35,18 @@ Vite + TypeScript + React 19 (solo la interfaz) + Zustand + Three.js imperativo 
 ## Recreativas (`games/arcade/`)
 Cinco máquinas en canvas 2D, sin online, récord en localStorage (`arcade.best`): `maze.ts` «Ratón glotón» (laberinto de persecución con diseño propio, no una copia de Pac-Man: ratón, migas, queso que asusta a los gatos), `bricks.ts` «Ladrillos», `snake.ts` «Serpiente», `planes.ts` «Escuadrilla» (biplano sobre el mar, dispara solo), `planet.ts` «Planeta en peligro» (cañón en un planeta contra rocas que se parten). Interfaz común `ArcadeGame` (`step`/`draw`) en `types.ts`; `ui/ArcadeUI.tsx` (estilos en `ui/arcade.css`) dibuja el salón con muebles de madera, marquesina iluminada, pantalla CRT, palanca y botones que reaccionan, «inserta ficha» antes de empezar; lleva el bucle y la entrada (flechas/WASD, Espacio, deslizar el dedo, arrastrar la pala).
 
-## Futbolín (`games/foosball/`)
-- `physics.ts` (puro, determinista, sin azar, con tests): campo 1,36 × 0,78 m, barras cada 15 cm (1-2-3-5 por equipo). Cada barra se desliza y gira con límites de velocidad y aceleración (`wantSlide`/`wantAngle`/`maxSpin`); el pie cuelga `FOOT` bajo la barra y solo toca la pelota con menos de ~45° de giro (levantada, la pelota pasa por debajo). El choque usa la velocidad real del pie (giro × brazo + deslizamiento): un golpe rápido dispara fuerte, uno lento pasa o controla. Paredes, postes y portería; pendientes junto a las paredes; pelota fuera del alcance de todos → nuevo saque lateral. IA (`teamControl`, niveles en `AI_LEVELS`): solo ve la pelota con retraso (`react`), bloquea donde cruzará, prepara y dispara, y levanta sus barras para dejar pasar su propio tiro.
-- `Foosball.ts`: escena 3D, muñecos con camiseta, pantalón y botas, empuñadura iluminada en la barra activa, cámaras «tras tu portería», lateral y cenital (C). Controlas una barra cada vez (automática o 1–4): ratón capturado (horizontal desliza, vertical gira; el gesto da la fuerza), clic dispara, clic derecho / Mayús levanta, WASD/flechas, Espacio; en móvil arrastrar y botones. «Asistencia» (opcional): tus otras barras bloquean solas, sin disparar. Marcador con tiempo, pausa, goles para ganar (3/5/7/10), sensibilidad; ajustes en localStorage (`foos.prefs`).
-
 ## Modo administrador / construcción (`build/`, `world3d/layout.ts`, `world3d/BuildMode.ts`, `world3d/catalog.ts`)
 - El local es datos: `layout.ts` (puro, compartido con el servidor) define el catálogo (`CATALOG`: muebles, decoración, equipamiento jugable, luces, estructura), la distribución original (`DEFAULT_ITEMS`), superficies, iluminación y estado de cada actividad (`HallConfig` v2, validada con `parseConfig`). `Hall` construye lo fijo (paredes, bolera, barra, chimenea, entrada) y los objetos de la configuración; las actividades (`world3d/activities.ts`, `setLayout`) salen de los objetos de juego, así que mover o instalar un futbolín mueve o crea su punto de juego; los círculos online del air hockey siguen a las dos primeras mesas.
 - Acceso: placa «ADMINISTRACIÓN · OWNER ACCESS» junto a la puerta → contraseña. La comprueba el servidor con la variable `ADMIN_PASSWORD` (el cliente no la guarda; 5 intentos por conexión).
 - `BuildMode.ts`: cámara cenital (WASD, Q/E, rueda), paredes recortadas, clic selecciona, arrastrar mueve con cuadrícula (G) y colisiones (`placementOk`: paredes, columnas, bolera y otros objetos; si no cabe, vuelve), R gira, Supr borra, Ctrl+D duplica, clic derecho menú, Ctrl+Z/Y. `build/BuildUI.tsx`: barra inferior de herramientas (Seleccionar, Construir, Decoración, Paredes y suelo, Iluminación, Juegos), catálogo con miniaturas 3D (`thumbs.ts`), panel de propiedades (posición, altura, tamaño, color, acabado, diseño, luz con intensidad y temperatura, material/brillo/reflejos de superficies, ambientes normal/nocturno/arcade/oscuro/fiesta, abrir/cerrar/desactivar y renombrar juegos), «VOLVER AL ESTABLECIMIENTO».
 - Guardado (`build/store.ts`): autoguardado y guardado manual al servidor (lo ven todos; fichero `CONFIG_FILE`, por defecto `data/hall-config.json`) y copia en el navegador (`hall.backup`) con historial de 12 versiones, deshacer/rehacer (60 pasos) y restaurar el original. Render gratis borra el disco al reiniciar: al entrar como admin se ofrece recuperar la copia del navegador.
+
+## Cambios de diciembre 2026 (decisión del usuario)
+- Sin sonido de fondo: se quitaron el murmullo del local (`setAmbience`) y el zumbido del air hockey; solo quedan efectos de juego y el sonido de las recreativas.
+- Futbolín eliminado del todo.
+- Bolos: 1 jugador, 1 vs 1, 2 vs 2 y 3 vs 3 local (turnos A, B, A, B…; `teamTotals`). Dardos: equipos 2 vs 2 y 3 vs 3 contra la IA (los compañeros tiran visitas por turno, `throwerName`).
+- Billar más difícil: sin bola fantasma ni línea de la bola objetivo (solo 35 cm de línea de mira), error humano en la tacada que crece con la fuerza, IA más precisa.
+- Admin: el servidor acepta la contraseña del dueño (hash scrypt en `server.ts`, nunca en claro: el repo es público) o `ADMIN_PASSWORD` si existe.
 
 ## Chat (`net/chat.ts`, `ui/ChatUI.tsx`)
 Chat de sala en todas las pantallas (Enter o 💬), viaja como mensaje de juego `chat`. La última frase sale 12 s en un bocadillo sobre la cabeza del jugador en el local 3D (no en el local pixel).
@@ -54,11 +57,11 @@ Chat de sala en todas las pantallas (Enter o 💬), viaja como mensaje de juego 
 - **Online:** sala por `?sala=`, servidor `npm run server`; el juego debe funcionar sin servidor. Render despliega a mano (Manual Deploy) y el servidor se redespliega con el cliente.
 
 ## Comandos
-`npm install` · `npm run dev` (http://localhost:5173) · `npm test` (110 tests) · `npm run server` (sala online, puerto 8787) · `npm run build`
+`npm install` · `npm run dev` (http://localhost:5173) · `npm test` (105 tests) · `npm run server` (sala online, puerto 8787) · `npm run build`
 
 ## Pruebas en navegador
-En desarrollo `window.__world`, `__game`, `__hockey`, `__darts`, `__pool`, `__arcade` (al abrir una máquina), `__foos` (futbolín) y `__stores` están expuestos. Todos tienen `frame(dt)` para avanzar a mano: el panel del navegador integrado suele estar oculto y entonces `requestAnimationFrame` no corre. Para entrar en un juego: `__world.enter()`, poner `__world.pos` sobre la actividad, `__world.frame(0.016)` y `__world.interact()`. En headless los eventos del ratón llegan espaciados y la velocidad de un gesto sale falsa.
+En desarrollo `window.__world`, `__game`, `__hockey`, `__darts`, `__pool`, `__arcade` (al abrir una máquina) y `__stores` están expuestos. Todos tienen `frame(dt)` para avanzar a mano: el panel del navegador integrado suele estar oculto y entonces `requestAnimationFrame` no corre. Para entrar en un juego: `__world.enter()`, poner `__world.pos` sobre la actividad, `__world.frame(0.016)` y `__world.interact()`. En headless los eventos del ratón llegan espaciados y la velocidad de un gesto sale falsa.
 
 ## Pendiente / sin verificar
 - Probar con GPU, ratón y dedo reales: sensación de los gestos, rendimiento del local en móviles modestos, sonido.
-- Futbolín y recreativas sin online; el futbolín y el modo construcción no se han probado con ratón/dedo reales (el panel del navegador de pruebas no entrega bien el movimiento del ratón). Billar: sin efectos (retroceso, efecto lateral) y sin probar con ratón/dedo reales.
+- Recreativas sin online; el modo construcción no se ha probado con ratón/dedo reales (el panel del navegador de pruebas no entrega bien el movimiento del ratón). Billar: sin efectos (retroceso, efecto lateral) y sin probar con ratón/dedo reales.

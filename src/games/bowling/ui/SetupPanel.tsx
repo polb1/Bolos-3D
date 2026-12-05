@@ -64,17 +64,19 @@ export function SetupPanel() {
   if (tab === 'partida') {
     content = (
       <>
-        <Options label="Jugadores" value={s.players} onChange={set('players')} options={[{ value: 1, label: '1 jugador' }, { value: 2, label: '2 jugadores' }]} />
+        <Options label="Jugadores" value={s.players} onChange={set('players')} options={[{ value: 1, label: '1 jugador' }, { value: 2, label: '1 vs 1' }, { value: 4, label: '2 vs 2' }, { value: 6, label: '3 vs 3' }]} />
         {Array.from({ length: s.players }, (_, i) => (
           <div className="opt-group" key={i}>
-            <label htmlFor={`name-${i}`}>Nombre {i + 1}</label>
+            <label htmlFor={`name-${i}`}>
+              {s.players >= 4 ? `Equipo ${i % 2 ? 'B' : 'A'} · ` : ''}Nombre {i + 1}
+            </label>
             <input
               id={`name-${i}`}
               className="text-input"
               maxLength={12}
-              value={s.names[i]}
+              value={s.names[i] ?? ''}
               onChange={(e) => {
-                const names = [...s.names] as Settings['names'];
+                const names = [...s.names];
                 names[i] = e.target.value;
                 update({ names });
               }}

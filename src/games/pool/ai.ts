@@ -8,9 +8,9 @@ import { legalFirst, play, type PoolState } from './rules';
 
 /** Aim error (rad) and power error (fraction) for easy / medium / expert. */
 export const AI_ERR = [
-  { aim: 0.03, power: 0.18 },
-  { aim: 0.012, power: 0.1 },
-  { aim: 0.004, power: 0.05 },
+  { aim: 0.016, power: 0.12 },
+  { aim: 0.006, power: 0.07 },
+  { aim: 0.0015, power: 0.03 },
 ];
 
 export interface AiShot {

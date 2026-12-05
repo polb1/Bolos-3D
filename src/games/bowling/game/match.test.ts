@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeRoll, isSplit, nextPlayer, type PlayerGame } from './match';
+import { describeRoll, isSplit, nextPlayer, teamTotals, type PlayerGame } from './match';
 
 const p = (...pins: number[]): PlayerGame => ({ name: 'x', rolls: pins.map((n) => ({ pins: n })) });
 
@@ -33,5 +33,12 @@ describe('match', () => {
     expect(describeRoll({ ...base, knocked: 3, freshRack: false }).kind).toBe('spare');
     expect(describeRoll({ ...base, knocked: 0, freshRack: true, gutter: true, standingAfter: [0] }).kind).toBe('gutter');
     expect(describeRoll({ ...base, knocked: 0, freshRack: true, foul: true }).kind).toBe('foul');
+  });
+});
+
+describe('team play', () => {
+  it('adds seats A, B, A, B… into two team totals', () => {
+    expect(teamTotals([100, 90, 80, 120])).toEqual([180, 210]);
+    expect(teamTotals([1, 2, 3, 4, 5, 6])).toEqual([9, 12]);
   });
 });

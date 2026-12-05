@@ -1,7 +1,6 @@
 import { gameOpen, type GamePlace } from '../world3d/layout';
 import { useHockeyStore } from '../games/airhockey/store';
 import { useDartsStore } from '../games/darts/store';
-import { useFoosStore } from '../games/foosball/store';
 import { usePoolStore } from '../games/pool/store';
 import { audio } from '../audio/AudioEngine';
 import { useGameStore } from '../games/bowling/store/useGameStore';
@@ -74,7 +73,6 @@ export class World {
   /** Enters the hall from the title screen. */
   enter() {
     audio.unlock();
-    audio.setAmbience(useGameStore.getState().settings.crowd);
     const w = useWorldStore.getState();
     net.connect(w.name, w.outfit);
     w.setScreen('explore');
@@ -121,7 +119,6 @@ export class World {
       if (a.place === 'bowling') useGameStore.getState().setScreen('menu');
       if (a.place === 'airhockey') useHockeyStore.getState().setScreen('menu');
       if (a.place === 'darts') useDartsStore.getState().set({ screen: 'menu' });
-      if (a.place === 'foosball') useFoosStore.getState().set({ screen: 'menu' });
       if (a.place === 'pool' && usePoolStore.getState().screen !== 'playing') usePoolStore.getState().set({ screen: 'menu' });
       w.setFade(false);
       this.busy = false;
@@ -135,7 +132,6 @@ export class World {
     window.setTimeout(() => {
       w.setPlace('world');
       w.setScreen('explore');
-      audio.setAmbience(useGameStore.getState().settings.crowd);
       this.last = performance.now();
       w.setFade(false);
     }, FADE_MS);

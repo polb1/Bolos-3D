@@ -12,7 +12,7 @@ import { dartboard } from '../../world3d/textures';
 import { useWorldStore } from '../../world/worldStore';
 import { aiTarget, apply501, BOARD_R, bedCentre, bounceOut, BULL_Y, DARTS_PER_TURN, fly, launch, LEGS_TO_WIN, OCHE, scoreAt, type DartsMode, type Flight, type Hit, type Vec3 } from './physics';
 import { rulesPoster } from './poster';
-import { useDartsStore, type Opponent } from './store';
+import { throwerName, useDartsStore, type Opponent } from './store';
 
 /** Comfortable throwing speed (m/s): the arc the player's aim is trained for. */
 const IDEAL = 6;
@@ -175,7 +175,7 @@ export class Darts {
 
   // ------------------------------------------------------------------ flow
   /** Solo game (`opponent` 'solo'), or a 501 match against the AI / an online rival. */
-  start(mode: DartsMode, opponent: Opponent = 'solo', rival?: { id: string; name: string; first: boolean }) {
+  start(mode: DartsMode, opponent: Opponent = 'solo', rival?: { id: string; name: string; first: boolean }, team = 1) {
     audio.unlock();
     this.clearBoard();
     if (this.flying) this.scene.remove(this.flying.mesh);
@@ -190,7 +190,8 @@ export class Darts {
     this.firstStarter = who;
     st.set({
       screen: 'playing', mode, opponent, points: p, turnStart: p, round: 1, hits: [], banner: null, darts: 0, poster: false,
-      names: [me, opponent === 'ai' ? AI_NAMES[st.level] : (rival?.name ?? 'Rival')], scores: [501, 501], legs: [0, 0], who,
+      names: team > 1 ? ['Tu equipo', `Equipo ${AI_NAMES[st.level]}`] : [me, opponent === 'ai' ? AI_NAMES[st.level] : (rival?.name ?? 'Rival')],
+      scores: [501, 501], legs: [0, 0], who, team: opponent === 'ai' ? team : 1, visits: [0, 0],
     });
     this.beginVisit();
   }
@@ -358,8 +359,10 @@ export class Darts {
     } else {
       const scores: [number, number] = [st.scores[0], st.scores[1]];
       scores[st.who] = st.points;
+      const visits: [number, number] = [st.visits[0], st.visits[1]];
+      visits[st.who]++;
       const who = (1 - st.who) as 0 | 1;
-      st.set({ scores, who, hits: [], banner: null, round: who === this.legStarter() ? st.round + 1 : st.round });
+      st.set({ scores, visits, who, hits: [], banner: null, round: who === this.legStarter() ? st.round + 1 : st.round });
       this.beginVisit();
     }
     audio.sweep();
@@ -375,7 +378,7 @@ export class Darts {
   private nextLeg() {
     this.clearBoard();
     this.turnOver = 0;
-    useDartsStore.getState().set({ scores: [501, 501], who: this.legStarter(), hits: [], round: 1, banner: null });
+    useDartsStore.getState().set({ scores: [501, 501], visits: [0, 0], who: this.legStarter(), hits: [], round: 1, banner: null });
     audio.sweep();
     this.beginVisit();
   }
@@ -384,8 +387,9 @@ export class Darts {
   private beginVisit() {
     const st = useDartsStore.getState();
     if (st.opponent !== 'solo') {
-      st.set({ points: st.scores[st.who], turnStart: st.scores[st.who] });
-      this.banner(st.who === 0 ? 'Tu turno' : `Turno de ${st.names[1]}`, 'hit');
+      const thrower = throwerName(st.team, st.who, st.visits[st.who], useWorldStore.getState().name || 'Tú', AI_NAMES[st.level]);
+      st.set({ points: st.scores[st.who], turnStart: st.scores[st.who], thrower });
+      this.banner(st.team > 1 ? `Turno de ${thrower}` : st.who === 0 ? 'Tu turno' : `Turno de ${st.names[1]}`, 'hit');
     }
     if (st.who === 0) this.restHand();
     else {

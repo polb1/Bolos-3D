@@ -19,7 +19,7 @@ export function MainMenu() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const play = (players: 1 | 2) => {
+  const play = (players: 1 | 2 | 4 | 6) => {
     audio.unlock();
     audio.ui();
     updateSettings({ players });
@@ -56,7 +56,13 @@ export function MainMenu() {
             🌐 Online · 1 contra 1
           </button>
           <button className="btn menu" onClick={() => play(2)}>
-            Duelo local · 2 jugadores
+            Duelo local · 1 vs 1
+          </button>
+          <button className="btn menu" onClick={() => play(4)}>
+            Equipos · 2 vs 2
+          </button>
+          <button className="btn menu" onClick={() => play(6)}>
+            Equipos · 3 vs 3
           </button>
           <button className="btn menu" onClick={() => (audio.ui(), setScreen('setup'))}>
             ⚙ Personalizar partida

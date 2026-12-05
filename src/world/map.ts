@@ -103,11 +103,9 @@ const dartColors = ['#ffb84f', '#ff4fd8', '#4fb6ff'];
 add(8, 14, 16, 16, S.highTable);
 add(8, 18, 16, 16, S.highTable);
 
-// Tables room: two air hockey and two foosball tables.
+// Tables room: two air hockey tables.
 add(33, 13, 64, 32, (g, t) => S.airHockey(g, '#ff3355', t), { animated: true });
 add(33, 17, 64, 32, (g, t) => S.airHockey(g, '#3a8bff', t + 1.3), { animated: true });
-add(38.5, 13, 48, 32, S.foosball);
-add(38.5, 17, 48, 32, S.foosball);
 
 // Arcade: two rows of cabinets.
 [33, 35, 37, 39, 41].forEach((tx, i) => add(tx, 22, 16, 28, (g, t) => S.arcadeCabinet(g, (i * 67 + 280) % 360, t, i), { animated: true }));
@@ -147,7 +145,7 @@ const SIGNS: Array<{ text: string; x: number; y: number; color: string }> = [
   { text: 'BOWLING', x: 9.5, y: 0.6, color: '#d8f24a' },
   { text: 'BILLAR', x: 31.5, y: 0.6, color: '#4fb6ff' },
   { text: 'DARDOS', x: 6, y: 11.6, color: '#ffb84f' },
-  { text: 'AIR HOCKEY · FUTBOLÍN', x: 37, y: 11.6, color: '#ff4f6e' },
+  { text: 'AIR HOCKEY', x: 37, y: 11.6, color: '#ff4f6e' },
   { text: 'BAR', x: 5.5, y: 21.4, color: '#ff4fd8' },
   { text: 'ARCADE', x: 37, y: 21.4, color: '#b06bff' },
 ];

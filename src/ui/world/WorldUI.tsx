@@ -1,7 +1,6 @@
 import { click } from '../common';
 import { useLobbyStore } from '../../world3d/hockeyLobby';
 import { useRef, type PointerEvent as RPointerEvent } from 'react';
-import { audio } from '../../audio/AudioEngine';
 import { useGameStore } from '../../games/bowling/store/useGameStore';
 import { ACTIVITIES } from '../../world/activities';
 import { ACTIVITIES as ACTIVITIES_3D } from '../../world3d/activities';
@@ -36,7 +35,7 @@ function Title() {
         <h1 className="game-title big">
           VIRTUAL <span>ARCADE</span>
         </h1>
-        <p className="menu-tagline">Bolera, billar, futbolín, air hockey, dardos y recreativas. Entra y elige.</p>
+        <p className="menu-tagline">Bolera, billar, air hockey, dardos y recreativas. Entra y elige.</p>
         <label className="name-field">
           Tu nombre online
           <input
@@ -127,7 +126,7 @@ function Stats() {
         <p className="stats-line">🎳 Bolera: {stats.games} partidas · récord {stats.best} · {stats.strikes} strikes · {stats.spares} spares</p>
         <p className="stats-line">🏆 Torneos vs IA ganados: {stats.titles ?? 0}</p>
         <p className="stats-line">🪙 {coins} monedas · {owned.length} objetos comprados</p>
-        <p className="stats-line">Billar, air hockey, futbolín y dardos: llegarán con sus juegos.</p>
+        <p className="stats-line">Billar, air hockey y dardos: llegarán con sus juegos.</p>
         <Back />
       </div>
     </div>
@@ -136,7 +135,6 @@ function Stats() {
 
 function Pause() {
   const setScreen = useWorldStore((s) => s.setScreen);
-  const crowd = useGameStore((s) => s.settings.crowd);
   const quality = useGameStore((s) => s.settings.quality);
   const update = useGameStore((s) => s.updateSettings);
   return (
@@ -152,9 +150,6 @@ function Pause() {
               Gráficos 3D {q}
             </button>
           ))}
-          <button className={'opt' + (crowd ? ' selected' : '')} onClick={click(() => (update({ crowd: !crowd }), audio.setAmbience(!crowd)))}>
-            Ambiente {crowd ? 'sí' : 'no'}
-          </button>
         </div>
         <button className="btn menu" onClick={click(() => setScreen('controls'))}>
           Controles

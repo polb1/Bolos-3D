@@ -164,25 +164,6 @@ export function airHockey(g: G, rim: string, t: number) {
   px(g, 31 + Math.round(p), 14, 3, 3, '#ff7a1f');
 }
 
-/** Foosball 48×32: field, rods and little players. */
-export function foosball(g: G) {
-  px(g, 0, 4, 48, 28, '#00000040');
-  px(g, 0, 2, 48, 28, '#6b4122');
-  px(g, 3, 5, 42, 22, '#1f8a3a');
-  px(g, 23, 5, 1, 22, '#ffffff99');
-  px(g, 3, 13, 2, 6, '#111');
-  px(g, 43, 13, 2, 6, '#111');
-  for (let i = 0; i < 8; i++) {
-    const x = 6 + i * 5;
-    px(g, x, 0, 1, 32, '#c9d2e0');
-    const red = [0, 1, 3, 5].includes(i);
-    const n = [1, 2, 3, 5, 5, 3, 2, 1][i];
-    for (let k = 0; k < n; k++) px(g, x - 1, 7 + Math.round(((k + 0.5) * 18) / n), 3, 2, red ? '#d8261c' : '#1d4fc4');
-    px(g, x - 1, red ? 0 : 29, 3, 3, '#111');
-  }
-  px(g, 25, 15, 2, 2, '#ffffff');
-}
-
 /** Dartboard hung on a wall tile, 16×16. */
 export function dartboard(g: G, accent: string) {
   px(g, 1, 1, 14, 14, '#161a26');

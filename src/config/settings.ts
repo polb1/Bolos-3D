@@ -2,8 +2,9 @@ export type Quality = 'baja' | 'media' | 'alta';
 export type CameraMode = 'clasica' | 'aerea';
 
 export interface Settings {
-  players: 1 | 2;
-  names: [string, string];
+  /** 1 = solo, 2 = 1 vs 1, 4 = 2 vs 2, 6 = 3 vs 3 (turns alternate team A, team B). */
+  players: 1 | 2 | 4 | 6;
+  names: string[];
   ballWeight: 12 | 14 | 15 | 16;
   ballColor: string;
   wood: string;
@@ -14,7 +15,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   players: 1,
-  names: ['Jugador 1', 'Jugador 2'],
+  names: ['Jugador 1', 'Jugador 2', 'Jugador 3', 'Jugador 4', 'Jugador 5', 'Jugador 6'],
   ballWeight: 15,
   ballColor: 'rubi',
   wood: 'clara',
