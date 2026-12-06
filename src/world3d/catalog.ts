@@ -256,6 +256,20 @@ export function buildModel(it: Item): THREE.Object3D {
     case 'bandera-il': o = flag(israelFlag(), 8 / 11); break;
     case 'foto-sanchez': o = photo('sanchez.jpg', 0.8, 'Foto: La Moncloa (CC BY)'); break;
     case 'emoji-china': o = photo('emoji-flag.avif', 0.6, 'Imagen: Freepik'); break;
+    case 'casino': {
+      // Double doors in red leather with brass studs, a lit sign above.
+      const g = new THREE.Group();
+      g.add(mesh(new THREE.BoxGeometry(1.9, 2.6, 0.12), std(0x2a140a, 0.5), 0, 1.3, 0.02));
+      for (const s of [-1, 1]) {
+        g.add(mesh(new THREE.BoxGeometry(0.78, 2.3, 0.05), std(hex, 0.55), s * 0.41, 1.17, 0.09));
+        g.add(mesh(new THREE.SphereGeometry(0.035, 10, 8), std(0xd9b45a, 0.25, 0.9), s * 0.08, 1.15, 0.13));
+      }
+      const sign = P.woodSign('CASINO', 0.42);
+      sign.position.set(0, 2.95, 0.08);
+      g.add(sign);
+      o = g;
+      break;
+    }
     case 'billar': o = P.poolTable(); break;
     case 'airhockey': o = P.airHockeyTable(hex); break;
     case 'diana': {

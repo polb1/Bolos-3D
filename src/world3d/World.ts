@@ -9,6 +9,7 @@ import { Avatar } from './Avatar';
 import { resolve } from '../world/collide';
 import { H as CEILING, Hall, SPAWN } from './Hall';
 import { OUTFITS, useWorldStore } from '../world/worldStore';
+import { casino } from '../games/casino/store';
 import { useHockeyStore } from '../games/airhockey/store';
 import { useDartsStore } from '../games/darts/store';
 import { lastSaid } from '../net/chat';
@@ -223,6 +224,7 @@ export class World {
       if (a.place === 'airhockey') useHockeyStore.getState().setScreen('menu');
       if (a.place === 'darts') useDartsStore.getState().set({ screen: 'menu' });
       if (a.place === 'pool' && usePoolStore.getState().screen !== 'playing') usePoolStore.getState().set({ screen: 'menu' });
+      if (a.place === 'casino') casino.enter(w.name || 'Jugador');
       w.setFade(false);
       this.busy = false;
     }, FADE_MS);

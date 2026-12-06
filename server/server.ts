@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { scryptSync, timingSafeEqual } from 'node:crypto';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { Casino } from '../src/games/casino/engine.ts';
 import { cleanRoom, DEFAULT_CONFIG, MAX_CONFIG_BYTES, MAX_PLAYERS, parseClient, parseConfig, type HallConfig, type Peer, type ServerMsg } from '../src/net/protocol.ts';
 
 interface Client {
@@ -24,6 +25,8 @@ interface Client {
   /** Logged in with the admin password, and failed attempts so far. */
   admin: boolean;
   tries: number;
+  /** Inside the casino (gets its table views). */
+  casino: boolean;
 }
 
 /** The owner's password, stored only as a salted scrypt hash (the repo is public). */
@@ -84,6 +87,8 @@ export function startServer(port = 8787, configFile = process.env.CONFIG_FILE ??
   }
   const saveConfig = () => mkdir(dirname(configFile), { recursive: true }).then(() => writeFile(configFile, JSON.stringify(config))).catch((e) => console.error('No se pudo guardar la configuración', e));
   const rooms = new Map<string, Set<Client>>();
+  // One casino per room, run here so nobody can fake a card or a result.
+  const casinos = new Map<string, Casino>();
   const server = createServer(serveStatic);
   const wss = new WebSocketServer({ server, maxPayload: MAX_CONFIG_BYTES });
   server.listen(port);
@@ -95,6 +100,15 @@ export function startServer(port = 8787, configFile = process.env.CONFIG_FILE ??
 
   const timer = setInterval(() => rooms.forEach((set) => set.forEach((c) => (c.burst = 0))), 1000);
   // Keepalive: proxies drop idle sockets, and a phone that lost signal must free its seat.
+  const casinoTick = setInterval(() => {
+    const now = Date.now();
+    casinos.forEach((k, room) => {
+      k.tick(now);
+      if (!k.dirty) return;
+      k.dirty = false;
+      rooms.get(room)?.forEach((c) => c.casino && c.peer && send(c, { t: 'casino', v: k.view(c.peer.id, now) }));
+    });
+  }, 250);
   const ping = setInterval(() => rooms.forEach((set) => set.forEach((c) => (c.alive ? ((c.alive = false), c.ws.ping()) : c.ws.terminate()))), 20000);
 
   wss.on('connection', (ws, req) => {
@@ -106,7 +120,7 @@ export function startServer(port = 8787, configFile = process.env.CONFIG_FILE ??
       return;
     }
     rooms.set(room, set);
-    const c: Client = { ws, peer: null, room, burst: 0, alive: true, admin: false, tries: 0 };
+    const c: Client = { ws, peer: null, room, burst: 0, alive: true, admin: false, tries: 0, casino: false };
     set.add(c);
     ws.on('pong', () => (c.alive = true));
 
@@ -130,6 +144,12 @@ export function startServer(port = 8787, configFile = process.env.CONFIG_FILE ??
         // A few tries per connection: guessing means reconnecting each time.
         c.admin = ++c.tries <= 5 && isAdminKey(m.key);
         send(c, { t: 'admin', ok: c.admin });
+      } else if (m.t === 'casino') {
+        let k = casinos.get(room);
+        if (!k) casinos.set(room, (k = new Casino(Date.now())));
+        if (m.act.a === 'join') c.casino = true;
+        k.act(c.peer.id, m.act, Date.now());
+        if (m.act.a === 'leave') c.casino = false;
       } else if (m.t === 'config' && c.admin) {
         config = m.cfg;
         void saveConfig();
@@ -140,7 +160,8 @@ export function startServer(port = 8787, configFile = process.env.CONFIG_FILE ??
     ws.on('close', () => {
       set.delete(c);
       if (c.peer) broadcast(c, { t: 'leave', id: c.peer.id });
-      if (!set.size) rooms.delete(room);
+      if (c.peer && c.casino) casinos.get(room)?.act(c.peer.id, { a: 'leave' }, Date.now());
+      if (!set.size) rooms.delete(room), casinos.delete(room);
     });
     ws.on('error', () => ws.close());
   });
@@ -152,6 +173,7 @@ export function startServer(port = 8787, configFile = process.env.CONFIG_FILE ??
       new Promise<void>((done) => {
         clearInterval(timer);
         clearInterval(ping);
+        clearInterval(casinoTick);
         wss.clients.forEach((ws) => ws.terminate());
         wss.close(() => server.close(() => done()));
       }),

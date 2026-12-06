@@ -20,6 +20,9 @@ import { dartsRef } from '../games/darts/instance';
 import { DartsUI } from '../games/darts/ui/DartsUI';
 import { poolRef } from '../games/pool/instance';
 import { PoolUI } from '../games/pool/ui/PoolUI';
+import { casinoRef } from '../games/casino/instance';
+import { casino, useCasinoStore } from '../games/casino/store';
+import { CasinoUI } from '../games/casino/ui/CasinoUI';
 import { ArcadeUI } from '../games/arcade/ui/ArcadeUI';
 import { ChatUI } from './ChatUI';
 import { AdminLogin, BuildUI } from '../build/BuildUI';
@@ -31,6 +34,7 @@ export function App() {
   const hockeyStageRef = useRef<HTMLDivElement>(null);
   const dartsStageRef = useRef<HTMLDivElement>(null);
   const poolStageRef = useRef<HTMLDivElement>(null);
+  const casinoStageRef = useRef<HTMLDivElement>(null);
   const screen = useGameStore((s) => s.screen);
   const place = useWorldStore((s) => s.place);
   const worldScreen = useWorldStore((s) => s.screen);
@@ -41,21 +45,23 @@ export function App() {
     const st = useGameStore.getState();
     (async () => {
       try {
-        const [{ Game }, { World }, { AirHockey }, { Darts }, { Pool }] = await Promise.all([
+        const [{ Game }, { World }, { AirHockey }, { Darts }, { Pool }, { Casino }] = await Promise.all([
           import('../games/bowling/game/Game'),
           useWorldStore.getState().style === 'pixel' ? import('../world/World') : import('../world3d/World'),
           import('../games/airhockey/AirHockey'),
           import('../games/darts/Darts'),
           import('../games/pool/Pool'),
+          import('../games/casino/Casino'),
           initRapier(),
         ]);
-        if (cancelled || !stageRef.current || !worldStageRef.current || !hockeyStageRef.current || !dartsStageRef.current || !poolStageRef.current || gameRef.current) return;
+        if (cancelled || !stageRef.current || !worldStageRef.current || !hockeyStageRef.current || !dartsStageRef.current || !poolStageRef.current || !casinoStageRef.current || gameRef.current) return;
         gameRef.current = new Game(stageRef.current);
         worldRef.current = new World(worldStageRef.current);
         hockeyRef.current = new AirHockey(hockeyStageRef.current);
         dartsRef.current = new Darts(dartsStageRef.current);
         poolRef.current = new Pool(poolStageRef.current);
-        if (import.meta.env.DEV) Object.assign(window, { __world: worldRef.current, __game: gameRef.current, __hockey: hockeyRef.current, __darts: dartsRef.current, __pool: poolRef.current, __stores: { game: useGameStore, world: useWorldStore, hockey: useHockeyStore } }); // for browser testing
+        casinoRef.current = new Casino(casinoStageRef.current);
+        if (import.meta.env.DEV) Object.assign(window, { __world: worldRef.current, __game: gameRef.current, __hockey: hockeyRef.current, __darts: dartsRef.current, __pool: poolRef.current, __casino: casinoRef.current, __casinoStore: useCasinoStore, __casinoConn: casino, __stores: { game: useGameStore, world: useWorldStore, hockey: useHockeyStore } }); // for browser testing
         st.setScreen('menu');
         useWorldStore.getState().setScreen('title');
       } catch (e) {
@@ -86,6 +92,7 @@ export function App() {
       <div id="hockey-stage" ref={hockeyStageRef} className={place === 'airhockey' ? '' : 'hidden'} />
       <div id="darts-stage" ref={dartsStageRef} className={place === 'darts' ? '' : 'hidden'} />
       <div id="pool-stage" ref={poolStageRef} className={place === 'pool' ? '' : 'hidden'} />
+      <div id="casino-stage" ref={casinoStageRef} className={place === 'casino' ? '' : 'hidden'} />
       {(screen === 'loading' || worldScreen === 'loading') && <LoadingScreen />}
       {place === 'world' && worldScreen !== 'loading' && !building && <WorldUI />}
       {place === 'bowling' && (
@@ -102,6 +109,7 @@ export function App() {
       {place === 'darts' && <DartsUI />}
       {place === 'pool' && <PoolUI />}
       {place === 'arcade' && <ArcadeUI />}
+      {place === 'casino' && <CasinoUI />}
       {worldScreen !== 'loading' && worldScreen !== 'title' && !building && <ChatUI />}
       {place === 'world' && <BuildUI />}
       {place === 'world' && <AdminLogin />}

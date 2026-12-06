@@ -5,8 +5,8 @@
  */
 
 /** Where a player is: walking the hall or inside a minigame. */
-export type NetPlace = 'world' | 'bowling' | 'airhockey' | 'darts' | 'pool' | 'arcade';
-const PLACES: NetPlace[] = ['world', 'bowling', 'airhockey', 'darts', 'pool', 'arcade'];
+export type NetPlace = 'world' | 'bowling' | 'airhockey' | 'darts' | 'pool' | 'arcade' | 'casino';
+const PLACES: NetPlace[] = ['world', 'bowling', 'airhockey', 'darts', 'pool', 'arcade', 'casino'];
 
 export const MAX_NAME = 16;
 export const MAX_MSG_BYTES = 4096;
@@ -38,7 +38,9 @@ export type ClientMsg =
   /** Admin login attempt; the server checks it against ADMIN_PASSWORD. */
   | { t: 'admin'; key: string }
   /** New hall config, only accepted from a logged-in admin. */
-  | { t: 'config'; cfg: HallConfig };
+  | { t: 'config'; cfg: HallConfig }
+  /** A move at the casino (the server runs the tables). */
+  | { t: 'casino'; act: CasinoAction };
 
 export type ServerMsg =
   | { t: 'welcome'; id: string; room: string; peers: Peer[] }
@@ -49,10 +51,13 @@ export type ServerMsg =
   | { t: 'full' }
   | { t: 'admin'; ok: boolean }
   /** The hall config everyone sees (sent on joining and whenever an admin changes it). */
-  | { t: 'config'; cfg: HallConfig };
+  | { t: 'config'; cfg: HallConfig }
+  /** This player's view of the casino tables. */
+  | { t: 'casino'; v: CasinoView };
 
 export { parseConfig, DEFAULT_CONFIG, type HallConfig } from '../world3d/layout.ts';
 import { parseConfig, type HallConfig } from '../world3d/layout.ts';
+import { parseAction, type CasinoAction, type CasinoView } from '../games/casino/engine.ts';
 
 /** Trims, strips control characters and caps length; never empty. */
 export function cleanName(raw: unknown): string {
@@ -92,6 +97,10 @@ export function parseClient(raw: string): ClientMsg | null {
   if (m.t === 'game') return { t: 'game', data: m.data ?? null };
   if (m.t === 'admin') return typeof m.key === 'string' && m.key.length <= 64 ? { t: 'admin', key: m.key } : null;
   if (m.t === 'config') return { t: 'config', cfg: parseConfig(m.cfg) };
+  if (m.t === 'casino') {
+    const act = parseAction(m.act, cleanName);
+    return act ? { t: 'casino', act } : null;
+  }
   return null;
 }
 
@@ -135,6 +144,8 @@ export function parseServer(raw: string): ServerMsg | null {
       return { t: 'admin', ok: m.ok === true };
     case 'config':
       return { t: 'config', cfg: parseConfig(m.cfg) };
+    case 'casino':
+      return m.v && typeof m.v === 'object' ? { t: 'casino', v: m.v as CasinoView } : null;
   }
   return null;
 }

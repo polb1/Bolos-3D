@@ -10,7 +10,7 @@ export const HX = 16;
 export const HZ = 14;
 export const H = 4.2;
 
-export type GamePlace = 'bowling' | 'airhockey' | 'darts' | 'pool' | 'arcade';
+export type GamePlace = 'bowling' | 'airhockey' | 'darts' | 'pool' | 'arcade' | 'casino';
 export type Category = 'muebles' | 'decoracion' | 'equipamiento' | 'luces' | 'estructura';
 
 export interface KindInfo {
@@ -69,6 +69,7 @@ export const CATALOG = {
   airhockey: { name: 'Air hockey', cat: 'equipamiento', foot: [2.2, 1.15], game: 'airhockey', act: { dx: 0, dz: 1.05, r: 0.75 }, color: '#a8343f' },
   diana: { name: 'Diana', cat: 'equipamiento', wall: true, y: 1.73, game: 'darts', act: { dx: 0, dz: 2.7, r: 1.1 }, color: WOOD },
   arcade: { name: 'Máquina arcade', cat: 'equipamiento', foot: [0.8, 0.8], game: 'arcade', act: { dx: 0, dz: 0.9, r: 0.75 }, color: '#c4553a' },
+  casino: { name: 'Puerta del casino', cat: 'equipamiento', wall: true, y: 0, game: 'casino', act: { dx: 0, dz: 1.3, r: 1.1 }, color: '#7a1a22' },
   bolera: { name: 'Pista de bolos', cat: 'equipamiento', foot: [1.7, 5.4], game: 'bowling', act: { dx: 0, dz: 3.3, r: 1.2 }, color: WOOD },
   // Lights
   'luz-techo': { name: 'Lámpara de techo', cat: 'luces', light: { int: 16, range: 11 }, color: WARM },
@@ -184,6 +185,7 @@ export const DEFAULT_ITEMS: Item[] = (() => {
   add('airhockey', 13.3, 4.4, 0, { color: '#3a6bb0' }, 'airhockey-2');
   [0, 2.5, 5].forEach((z, i) => add('diana', -HX + 0.07, z, P2, { y: 1.73 }, `darts-${i + 1}`));
   for (const z of [1.25, 3.75]) add('mesa-alta', -11.4, z);
+  add('casino', -0.25, -HZ + 0.03, 0, { y: 0 }, 'casino-1');
   for (let i = 0; i < 4; i++) add('arcade', HX - 0.45, 8.6 + i, -P2, { v: i }, `arcade-${i + 1}`);
   for (let i = 0; i < 2; i++) add('arcade', 10.2 + i, HZ - 0.45, PI, { v: 4 + i }, `arcade-${i + 5}`);
   // Lounge corner.
@@ -236,8 +238,8 @@ export const STATIC_ACTS = [
   { id: 'bowling', name: 'Bolera', x: -10, z: -4.6, radius: 2.2, place: 'bowling' as GamePlace, color: '#e8b04a' },
 ];
 
-export const GAME_NAMES: Record<GamePlace, string> = { bowling: 'Bolera', airhockey: 'Air hockey', darts: 'Dardos', pool: 'Billar', arcade: 'Recreativa' };
-const GAME_COLORS: Record<GamePlace, string> = { bowling: '#e8b04a', airhockey: '#d9705a', darts: '#e0a050', pool: '#7fb0a0', arcade: '#b08ac0' };
+export const GAME_NAMES: Record<GamePlace, string> = { bowling: 'Bolera', airhockey: 'Air hockey', darts: 'Dardos', pool: 'Billar', arcade: 'Recreativa', casino: 'Casino' };
+const GAME_COLORS: Record<GamePlace, string> = { bowling: '#e8b04a', airhockey: '#d9705a', darts: '#e0a050', pool: '#7fb0a0', arcade: '#b08ac0', casino: '#c9a24a' };
 
 export interface DerivedActivity {
   id: string;

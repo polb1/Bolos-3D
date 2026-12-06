@@ -1,0 +1,90 @@
+/* Casino overlay: espresso panels, cream text, gold accents (same palette as the hall). */
+.cz-top {
+  position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 8px 10px; border-radius: 14px; background: #1e120bee; color: #f3e6d0; box-shadow: 0 8px 24px #0008;
+}
+.cz-balance { font: 700 20px Georgia, serif; color: #e8c66a; margin-right: auto; }
+.cz-balance small { font: 500 12px system-ui, sans-serif; color: #f3e6d0b0; }
+.cz-nav { display: flex; flex-wrap: wrap; gap: 4px; }
+.cz-nav button { border: 0; border-radius: 9px; padding: 6px 10px; background: #3a2618; color: #f3e6d0; font: 600 13px system-ui, sans-serif; cursor: pointer; }
+.cz-nav button.on { background: var(--lime); color: #2a1a10; }
+.cz-say {
+  position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 19; max-width: 90vw; padding: 8px 16px; border-radius: 20px;
+  background: #f3e6d0; color: #2a1a10; font: italic 15px Georgia, serif; box-shadow: 0 6px 16px #0007; pointer-events: none;
+}
+.cz-panel {
+  position: fixed; right: 12px; bottom: 12px; z-index: 20; width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 140px); overflow: auto;
+  padding: 14px; border-radius: 16px; background: #1e120bf0; color: #f3e6d0; box-shadow: 0 10px 30px #000a; display: flex; flex-direction: column; gap: 10px;
+  font: 14px system-ui, sans-serif;
+}
+.cz-panel.cz-wide { width: min(720px, calc(100vw - 24px)); }
+.cz-lobby { left: 50%; right: auto; bottom: 50%; transform: translate(-50%, 50%); text-align: center; }
+.cz-lobby h2 { margin: 0; font: 700 26px Georgia, serif; color: #e8c66a; }
+.cz-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cz-muted { opacity: 0.65; font-size: 13px; margin: 0; }
+.cz-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cz-actions.col { flex-direction: column; align-items: stretch; }
+.cz-actions input[type='range'] { accent-color: var(--lime); }
+.cz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cz-chip {
+  width: 46px; height: 46px; border-radius: 50%; border: 4px dashed #fff8; font: 800 12px system-ui, sans-serif; color: #fff; cursor: pointer;
+  box-shadow: 0 3px 0 #0008; background: #777;
+}
+.cz-chip.v10 { background: #e8e2d0; color: #2a1a10; }
+.cz-chip.v50 { background: #c0262e; }
+.cz-chip.v100 { background: #2860b0; }
+.cz-chip.v500 { background: #1f8a40; }
+.cz-chip.v1000 { background: #151515; }
+.cz-chip.v5000 { background: #8a5ac0; }
+.cz-chip.on { outline: 3px solid var(--lime); transform: translateY(-3px); }
+.cz-board { display: flex; gap: 2px; }
+.cz-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; flex: 1; }
+.cz-cols { display: grid; grid-template-rows: repeat(3, 1fr); gap: 2px; }
+.cz-outside { display: flex; gap: 2px; }
+.cz-outside .cz-cell { flex: 1; }
+.cz-cell {
+  position: relative; min-height: 34px; padding: 2px; border: 1px solid #f2e6c870; border-radius: 4px; background: #17623a; color: #f6efe0;
+  font: 700 13px Georgia, serif; cursor: pointer;
+}
+.cz-cell.red { background: #a81e28; }
+.cz-cell.black { background: #161616; }
+.cz-cell.zero { background: #1a8a3a; min-width: 34px; }
+.cz-cell:disabled { cursor: default; opacity: 0.85; }
+.cz-cell.result { outline: 3px solid var(--lime); }
+.cz-cell.hit { box-shadow: inset 0 0 0 3px #e8c66a; }
+.cz-bet {
+  position: absolute; right: -4px; top: -6px; padding: 1px 5px; border-radius: 10px; background: #e8c66a; color: #2a1a10; font: 800 10px system-ui, sans-serif; font-style: normal;
+}
+.cz-history { display: flex; gap: 3px; flex-wrap: wrap; }
+.cz-history i { font-style: normal; padding: 2px 6px; border-radius: 6px; font: 700 12px Georgia, serif; }
+.cz-history .r { background: #a81e28; }
+.cz-history .k { background: #161616; }
+.cz-history .g { background: #1a8a3a; }
+.cz-others { list-style: none; margin: 0; padding: 0; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.cz-others .w, .cz-seats .w { color: #8fd18f; font-style: normal; font-weight: 700; }
+.cz-others .l, .cz-seats .l { color: #e08080; font-style: normal; }
+.cz-seats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cz-seats li { padding: 4px 6px; border-radius: 8px; background: #2a1a10; }
+.cz-seats li.turn { outline: 2px solid var(--lime); }
+.cz-seats li.folded { opacity: 0.5; }
+.cz-btn { display: inline-block; width: 18px; height: 18px; border-radius: 50%; background: #f3e6d0; color: #2a1a10; text-align: center; font: 800 11px/18px system-ui; }
+.cz-cards { display: inline-flex; gap: 3px; vertical-align: middle; }
+.cz-card { display: inline-block; min-width: 26px; padding: 2px 4px; border-radius: 4px; background: #fbf8f0; color: #151515; font: 700 13px Georgia, serif; text-align: center; }
+.cz-card.red { color: #c0141e; }
+.cz-card.back { background: repeating-linear-gradient(45deg, #8a1a22 0 4px, #a8323a 4px 8px); }
+.cz-horses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cz-horses li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; background: #2a1a10; }
+.cz-horses li.win { outline: 2px solid var(--lime); }
+.cz-horses .btn { padding: 4px 10px; }
+.cz-horses em { color: #e8c66a; font-style: normal; font-weight: 700; }
+.cz-silk { width: 24px; height: 24px; border-radius: 6px; font: 800 12px/24px system-ui; text-align: center; color: #fff; font-style: normal; }
+.cz-hname { flex: 1; }
+.cz-reels { display: flex; justify-content: center; gap: 8px; font-size: 54px; }
+.cz-reels span { min-width: 74px; padding: 6px; border-radius: 10px; background: #fbf6e8; text-align: center; }
+.cz-win { color: #e8c66a; font: 700 20px Georgia, serif; text-align: center; margin: 0; }
+@media (max-width: 600px) {
+  .cz-panel, .cz-panel.cz-wide { right: 6px; left: 6px; width: auto; bottom: 6px; max-height: 58vh; }
+  .cz-lobby { transform: none; left: 6px; bottom: 6px; }
+  .cz-say { top: auto; bottom: 60vh; font-size: 13px; }
+  .cz-cell { min-height: 28px; font-size: 11px; }
+}

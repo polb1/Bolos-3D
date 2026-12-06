@@ -118,3 +118,27 @@ describe('admin', () => {
     b.ws.close();
   });
 });
+
+describe('casino', () => {
+  it('runs one set of tables per room: both players see the same roulette bets', async () => {
+    const a = client('cas');
+    const b = client('cas');
+    await Promise.all([a.open, b.open]);
+    a.send({ t: 'hello', name: 'Ana', outfit: 0 });
+    b.send({ t: 'hello', name: 'Bea', outfit: 0 });
+    await Promise.all([a.next('welcome'), b.next('welcome')]);
+    a.send({ t: 'casino', act: { a: 'join', name: 'Ana', chips: 500 } });
+    b.send({ t: 'casino', act: { a: 'join', name: 'Bea', chips: 2000 } });
+    a.send({ t: 'casino', act: { a: 'rbet', kind: 'red', n: 0, amount: 100 } });
+    for (;;) {
+      const v = (await b.next('casino')).v;
+      if (v.roulette.bets.length) {
+        expect(v.roulette.bets[0]).toMatchObject({ name: 'Ana', kind: 'red', amount: 100 });
+        expect(v.me.chips).toBe(2000);
+        break;
+      }
+    }
+    a.ws.close();
+    b.ws.close();
+  });
+});

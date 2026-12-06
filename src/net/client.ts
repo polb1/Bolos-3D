@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useWorldStore } from '../world/worldStore';
 import { cleanRoom, DEFAULT_CONFIG, parseServer, type ClientMsg, type HallConfig, type NetPlace, type Peer, type PeerPos } from './protocol';
+import type { CasinoAction, CasinoView } from '../games/casino/engine';
 
 export type NetStatus = 'off' | 'connecting' | 'online' | 'offline' | 'full';
 
@@ -150,6 +151,9 @@ class NetClient {
       case 'config':
         useAdminStore.setState({ config: m.cfg });
         break;
+      case 'casino':
+        this.casinoListener?.(m.v);
+        break;
       case 'full':
         useNetStore.setState({ status: 'full' });
         this.hello = null; // don't hammer a full room
@@ -205,6 +209,12 @@ class NetClient {
   /** Admin only: publishes a new hall config to everyone (the server echoes it back). */
   sendConfig(cfg: HallConfig) {
     this.send({ t: 'config', cfg });
+  }
+
+  /** Receives this player's casino view from the server. */
+  casinoListener: ((v: CasinoView) => void) | null = null;
+  sendCasino(act: CasinoAction) {
+    this.send({ t: 'casino', act });
   }
 
   /** Sends a minigame payload to everyone else in the room. */

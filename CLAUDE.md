@@ -1,6 +1,6 @@
 # Virtual Arcade — contexto para Claude
 
-Salón de juegos en el navegador: un local 3D en tercera persona con bolera, air hockey, dardos, billar, recreativas jugables. Repo: https://github.com/polb1/Bolos-3D. Lee también `README.md`, `ARCHITECTURE.md` y `REVERSE_ENGINEERING.md`. Responde en español.
+Salón de juegos en el navegador: un local 3D en tercera persona con bolera, air hockey, dardos, billar, recreativas y un casino jugables. Repo: https://github.com/polb1/Bolos-3D. Lee también `README.md`, `ARCHITECTURE.md` y `REVERSE_ENGINEERING.md`. Responde en español.
 
 ## Estilo visual (decisión del usuario, nov 2026)
 Local cálido y acogedor, nada futurista ni neones: suelo de roble, yeso con zócalo de madera, ladrillo tras la barra, vigas, lámparas colgantes de luz cálida, alfombras, sofás, cuadros y plantas. Rótulos de madera pintada (`woodSign`). La interfaz usa paneles color espresso, texto crema y acento ámbar (`--lime` y `--blue-*` en `styles.css` conservan el nombre antiguo: son el acento y los tonos suaves). Los minijuegos ocurren dentro del mismo salón (`world3d/lounge.ts`).
@@ -48,6 +48,13 @@ Cinco máquinas en canvas 2D, sin online, récord en localStorage (`arcade.best`
 - Billar más difícil: sin bola fantasma ni línea de la bola objetivo (solo 35 cm de línea de mira), error humano en la tacada que crece con la fuerza, IA más precisa.
 - Admin: el servidor acepta la contraseña del dueño (hash scrypt en `server.ts`, nunca en claro: el repo es público) o `ADMIN_PASSWORD` si existe.
 
+## Casino (`games/casino/`)
+- Fichas de mentira: se empieza con 2.000 (`START_CHIPS`), botón «Regenerar» al bajar de 10; el saldo se guarda en el navegador (`casino.chips`). Puerta «CASINO» en la pared del fondo del local 3D (objeto `casino` del catálogo; el local pixel no la tiene).
+- `rules.ts` (puro, con tests): cartas, mejor mano de póker (`bestHand`), totales de blackjack, ruleta europea (`roulettePay`, orden `WHEEL`), tragaperras (~97 % de retorno) y carreras con caballos inventados (`HORSES`, cuotas con 10 % para la casa, `raceOrder` decide y `horseAt` anima en ese orden).
+- `engine.ts` (puro, reloj inyectado): clase `Casino` con cartera por jugador y mesas compartidas: ruleta (20 s apuestas / 8 s giro / 5 s pago), carreras, blackjack (5 asientos, banca se planta en 17, paga 3:2, sin dividir ni seguro), Texas Hold'em sin límite (6 asientos, ciegas 10/20, botes secundarios, bots que rellenan hasta 3 si hay alguien sentado; al sentarte llevas todo tu saldo) y tragaperras individual. `view(id)` oculta cartas ajenas y la carta tapada de la banca.
+- Online: el servidor (`server.ts`) tiene un `Casino` por sala y manda a cada jugador su vista (`{t:'casino', v}`) cuando algo cambia; las acciones llegan como `{t:'casino', act}` validadas con `parseAction`. Sin servidor, `store.ts` (`casino`) ejecuta el mismo motor en el navegador.
+- `Casino.ts`: sala 3D (moqueta, paneles, lámparas), rueda que gira y bola que cae en el número del servidor, cartas repartidas desde el sabot, montones de fichas, pantalla de carreras dibujada en canvas, tragaperras, crupieres (`Avatar`) y los demás jugadores de pie en sus asientos con su nombre. `ui/CasinoUI.tsx`: saldo, navegación entre mesas (la cámara vuela a cada una), frase del crupier, tapete de ruleta clicable, botones de cada juego.
+
 ## Chat (`net/chat.ts`, `ui/ChatUI.tsx`)
 Chat de sala en todas las pantallas (Enter o 💬), viaja como mensaje de juego `chat`. La última frase sale 12 s en un bocadillo sobre la cabeza del jugador en el local 3D (no en el local pixel).
 
@@ -57,10 +64,10 @@ Chat de sala en todas las pantallas (Enter o 💬), viaja como mensaje de juego 
 - **Online:** sala por `?sala=`, servidor `npm run server`; el juego debe funcionar sin servidor. Render despliega a mano (Manual Deploy) y el servidor se redespliega con el cliente.
 
 ## Comandos
-`npm install` · `npm run dev` (http://localhost:5173) · `npm test` (105 tests) · `npm run server` (sala online, puerto 8787) · `npm run build`
+`npm install` · `npm run dev` (http://localhost:5173) · `npm test` (115 tests) · `npm run server` (sala online, puerto 8787) · `npm run build`
 
 ## Pruebas en navegador
-En desarrollo `window.__world`, `__game`, `__hockey`, `__darts`, `__pool`, `__arcade` (al abrir una máquina) y `__stores` están expuestos. Todos tienen `frame(dt)` para avanzar a mano: el panel del navegador integrado suele estar oculto y entonces `requestAnimationFrame` no corre. Para entrar en un juego: `__world.enter()`, poner `__world.pos` sobre la actividad, `__world.frame(0.016)` y `__world.interact()`. En headless los eventos del ratón llegan espaciados y la velocidad de un gesto sale falsa.
+En desarrollo `window.__world`, `__game`, `__hockey`, `__darts`, `__pool`, `__arcade` (al abrir una máquina), `__casino`, `__casinoStore`, `__casinoConn` y `__stores` están expuestos. Todos tienen `frame(dt)` para avanzar a mano: el panel del navegador integrado suele estar oculto y entonces `requestAnimationFrame` no corre. Para entrar en un juego: `__world.enter()`, poner `__world.pos` sobre la actividad, `__world.frame(0.016)` y `__world.interact()`. En headless los eventos del ratón llegan espaciados y la velocidad de un gesto sale falsa.
 
 ## Pendiente / sin verificar
 - Probar con GPU, ratón y dedo reales: sensación de los gestos, rendimiento del local en móviles modestos, sonido.
